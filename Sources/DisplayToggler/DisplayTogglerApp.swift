@@ -27,6 +27,16 @@ struct MenuBarIcon: View {
     }
 }
 
+/// Asks AppKit to quit from a run loop timer, never from inside a main-queue
+/// block. The quit is deferred (`.terminateLater`), so `terminate(_:)` spins a
+/// nested run loop until the restore replies; inside a main-queue block that
+/// loop cannot run the main-actor task that restores and replies, and the
+/// quit hangs (seen with SIGTERM, whose handler runs on the main queue).
+@MainActor
+func requestQuit() {
+    NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = DisplayModel()
@@ -41,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated {
                 // One quit at a time: a second SIGTERM during the restore is ignored.
                 guard self?.model.isQuitting == false else { return }
-                NSApp.terminate(nil)
+                requestQuit()
             }
         }
         source.resume()

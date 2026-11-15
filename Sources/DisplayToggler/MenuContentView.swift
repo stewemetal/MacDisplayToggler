@@ -56,7 +56,7 @@ struct MenuContentView: View {
                 .padding(.vertical, 4)
 
             MenuButton(title: model.isQuitting ? "Quitting…" : "Quit Display Toggler", shortcut: "⌘Q") {
-                NSApp.terminate(nil)
+                requestQuit()
             }
             .keyboardShortcut("q")
             .disabled(model.isQuitting)
