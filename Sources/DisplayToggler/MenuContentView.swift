@@ -1,0 +1,179 @@
+import DispCtlCore
+import SwiftUI
+
+struct MenuContentView: View {
+    let model: DisplayModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("External Displays")
+                .font(.headline)
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+                .padding(.bottom, 6)
+
+            if model.displays.isEmpty {
+                Text("No external display is connected.")
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(model.displays) { display in
+                        DisplayRow(display: display, pending: model.pending[display.id]) { on in
+                            model.setDisplay(display, on: on)
+                        }
+                    }
+                }
+                .padding(.horizontal, 6)
+            }
+
+            if let problem = model.problem {
+                ProblemBanner(text: problem) { model.problem = nil }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            }
+
+            if !model.lastChange.isEmpty {
+                DisclosureGroup("Last change") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(Array(model.lastChange.enumerated()), id: \.offset) { line in
+                            Text(line.element)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+                }
+                .font(.caption)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+            }
+
+            Divider()
+                .padding(.vertical, 4)
+
+            MenuButton(title: "Quit Display Toggler", shortcut: "⌘Q") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+                .padding(.horizontal, 6)
+                .padding(.bottom, 6)
+        }
+        .frame(width: 320)
+        .onAppear { model.refresh() }
+    }
+}
+
+struct DisplayRow: View {
+    let display: ExternalDisplay
+    /// The state a change in progress is going to, or nil when none is running.
+    let pending: Bool?
+    let setOn: @MainActor @Sendable (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: display.isOn ? "display" : "rectangle.slash")
+                .font(.system(size: 20))
+                .foregroundStyle(display.isOn ? Color.accentColor : Color.secondary)
+                .frame(width: 28)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(display.name)
+                    .fontWeight(.medium)
+                    .lineLimit(1)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 8)
+
+            if pending != nil {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Toggle(display.name, isOn: Binding(get: { display.isOn }, set: setOn))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .disabled(display.isOn && !display.canTurnOff)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .help(display.isOn && !display.canTurnOff
+              ? "This is the only active display, so turning it off would leave no screen."
+              : "")
+    }
+
+    private var detail: String {
+        if let pending { return pending ? "Turning on…" : "Turning off…" }
+        if display.isOn {
+            var parts = ["\(Int(display.size.width)) × \(Int(display.size.height))"]
+            if display.isMain { parts.append("main display") }
+            if !display.canTurnOff { parts.append("only active display") }
+            return parts.joined(separator: " · ")
+        }
+        guard let record = display.record else { return "Off, but not turned off here or by dispctl" }
+        let by = record.origin == .app ? "Display Toggler" : "dispctl"
+        let when = Calendar.current.isDateInToday(record.disabledAt)
+            ? record.disabledAt.formatted(date: .omitted, time: .shortened)
+            : record.disabledAt.formatted(date: .abbreviated, time: .shortened)
+        return "Off since \(when) · \(by)"
+    }
+}
+
+struct ProblemBanner: View {
+    let text: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+            Text(text)
+                .font(.caption)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(action: dismiss) {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Dismiss")
+        }
+        .padding(8)
+        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// A full-width button that highlights on hover, like a menu item.
+struct MenuButton: View {
+    let title: String
+    let shortcut: String
+    let action: () -> Void
+    // Spelled without @State: in the macOS 27 SDK that is a macro whose plugin
+    // the Command Line Tools do not ship. SwiftUI finds State by its type.
+    private let hovering = State(initialValue: false)
+    private var isHovering: Bool { hovering.wrappedValue }
+
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(shortcut)
+                    .foregroundStyle(isHovering ? Color.white.opacity(0.8) : Color.secondary)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(isHovering ? Color.white : Color.primary)
+            .background(isHovering ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 4))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering.wrappedValue = $0 }
+    }
+}

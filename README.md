@@ -1,33 +1,64 @@
-# dispctl
+# dispctl and Display Toggler
 
-A command-line helper that soft-disconnects an external display on macOS and
-connects it again. The aim is that while the display is off, macOS treats it as
-unplugged (windows and the main display move to the remaining screen) while the
-cable stays in, so a Thunderbolt dock keeps charging the Mac and keeps its USB
-and Ethernet ports working.
+Two front ends for soft-disconnecting an external display on macOS and
+connecting it again: the `dispctl` command-line tool and the Display Toggler
+menu bar app. While a display is off, macOS treats it as unplugged (windows and
+the main display move to the remaining screen) while the cable stays in, so a
+Thunderbolt dock keeps charging the Mac and keeps its USB and Ethernet ports
+working.
+
+Both share one core (`Sources/DispCtlCore`), one state file and one lock, so a
+display turned off in one can be turned back on in the other.
 
 ## Status
 
-Built on an Apple silicon Mac with macOS 27.0.1 and Swift 6.4. `list`,
-`status`, target matching, the safety refusals and `--dry-run` have been run
-there. A live `off`/`on` has not been run yet, so whether macOS 27 honours the
-private call is still open; see "How it works".
+Built on an Apple silicon Mac with macOS 27.0.1 and Swift 6.4 (Command Line
+Tools). On 2026-11-15, `dispctl` 0.2.0 was tested live there with an external monitor on a Thunderbolt dock: `off --revert-after 15`, plain `off`
+and `on`, sleep and wake while off, and replugging the dock cable and the
+monitor cable while off. The display went dark and came back each time, and
+charging, the dock's Ethernet and its USB devices stayed up while it was off.
+The app and the 0.3.0 core it shares with the CLI have not been tested live yet.
 
-## Build
+## Build and test
 
 ```sh
-./build.sh          # writes build/dispctl
+./build.sh          # writes build/dispctl and build/DisplayToggler.app
+./test.sh           # runs the unit tests
 ```
 
-`build.sh` runs `swiftc` on the single source file `dispctl.swift`. No Xcode
-project or package dependencies are involved.
+The repo is a Swift package; `build.sh` and `test.sh` wrap `swift build` and
+`swift test`. They work with the Command Line Tools alone. Two workarounds that
+needs:
+
+- `test.sh` passes the Swift Testing macro plugin's path, which SwiftPM does not
+  find in the Command Line Tools by itself.
+- The app spells one `@State` property without the macro (see
+  `MenuButton`), because the Command Line Tools ship no SwiftUI macro plugin.
+
+`build.sh` signs the app ad hoc, which is enough to run it on this Mac.
+
+## Display Toggler (menu bar app)
+
+Open `build/DisplayToggler.app`. It has no Dock icon; its menu bar icon is a
+display, or a crossed-out rectangle while an external display is off. A menu
+bar manager such as Hidden Bar may place it in its hidden section; Command-drag
+it to where you want it.
+
+The menu lists every connected external display, on or off, with a switch for
+each. The switch does what `dispctl off` and `dispctl on` do, with the same
+safety rules. It is greyed out for the only active display.
+
+When the app quits (Quit, ⌘Q, logout, or `kill`), it first turns back on every
+display it turned off itself. Displays turned off with `dispctl` stay off. If
+one cannot be turned back on, the app says why and asks before quitting. A
+crash or `kill -9` skips this; use the recovery steps below.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `dispctl list [--all]` | Every display macOS knows about: ID, name, UUID, vendor:model:serial, built-in or external, active, online, main, and whether dispctl disabled it. `--all` also shows the unused display outputs that SkyLight lists. |
-| `dispctl status [target]` | Whether the target is on or off, with its ID, UUID and flags. |
+| `dispctl status [target]` | Whether the target is on or off (and which front end turned it off), with its ID, UUID and flags. |
 | `dispctl off [target]` | Disables the target and prints the command that brings it back. |
 | `dispctl off [target] --revert-after <s>` | Disables the target, then re-enables it `s` seconds after it went off (1 to 3600). Ctrl-C, closing the terminal or `kill` (SIGTERM) re-enables it early, right after the disable step if it comes during it; one that arrives before the disable request goes out cancels it instead. Use this for first tries on a new setup. |
 | `dispctl on [target]` | Re-enables the target and puts back the arrangement and resolution saved by `off` where macOS did not. Since macOS makes the display at the arrangement's origin the main one, that includes the main display. `--no-restore` skips the restore. |
@@ -50,14 +81,16 @@ not found. Every failure prints a message to standard error.
 
 ## Safety rules
 
-- dispctl never disables or enables the built-in display.
-- It refuses to disable the last active display, for example when the lid is
-  closed, and checks again immediately before the change.
+These hold for both front ends.
+
+- The built-in display is never disabled or enabled.
+- The last active display is never disabled, for example when the lid is
+  closed; this is checked again immediately before the change.
 - If a disable request goes out but the display is still on after 6 seconds,
   dispctl asks for it to stay on, reports the failure, and keeps its record, so
   `dispctl on` can still find the display if it goes dark later.
-- It never acts on a display whose UUID differs from the saved one, and refuses
-  when the saved display ID now belongs to another monitor.
+- A display whose UUID differs from the saved one is never acted on, and a
+  saved display ID that now belongs to another monitor is refused.
 - Changes are committed for the login session (`kCGConfigureForSession`). By
   Apple's documentation for that option, logging out or restarting reverts
   them; this has not been tested with the private call yet.
@@ -74,31 +107,37 @@ Keep the recovery steps below at hand for first tries.
    login session, typing blind if no screen is visible. Running it over SSH is
    untested and may fail, because SSH sessions often cannot reach the window
    server.
-2. Unplug the monitor's cable at the dock and plug it back in.
+2. Log out and back in. By Apple's documentation the session-scoped change
+   ends with the session; not yet tested.
 3. Restart the Mac.
+
+Replugging the monitor cable, or the dock cable, does not help: macOS saw the
+monitor leave and come back and kept it off (tested on macOS 27.0.1).
 
 ## Files
 
 `~/Library/Application Support/dispctl/`:
 
 - `config.json`: the default display, as UUID plus vendor:model:serial.
-- `state.json`: one record per display dispctl has disabled: last display ID,
-  UUID, vendor:model:serial, name, display mode, and the position and size of
-  every active display at the time. `off` writes it before it changes anything.
-  `on` removes it once the display is back and the arrangement is restored. If
-  the restore fails, the record stays, marked pending, so a later `on` can
-  retry. A record for a display that came back some other way (replug,
-  restart) is cleared by the next `on` without touching the arrangement.
-- `lock`: serialises dispctl commands that change displays or files.
+- `state.json`: one record per display dispctl or the app has disabled: last
+  display ID, UUID, vendor:model:serial, name, which front end turned it off,
+  display mode, and the position and size of every active display at the
+  time. A disable writes it before it changes anything. `on` removes it once
+  the display is back and the arrangement is restored. If the restore fails,
+  the record stays, marked pending, so a later `on` can retry. A record for a
+  display that came back some other way (a restart) is cleared by the next
+  `on` without touching the arrangement.
+- `lock`: serialises everything that reads or changes displays or these files,
+  across the CLI and the app, so neither shows the other's change half done.
 
 ## How it works
 
-macOS has no public API to disconnect a display. dispctl calls the private
+macOS has no public API to disconnect a display. The core calls the private
 SkyLight function `SLSConfigureDisplayEnabled` between the public
 `CGBeginDisplayConfiguration` and `CGCompleteDisplayConfiguration`. It finds the
 function at run time with `dlopen`/`dlsym`, so if a macOS update removes it,
-dispctl reports that instead of crashing. CoreGraphics exports the same
-function as `CGSConfigureDisplayEnabled`, and dispctl falls back to that name.
+both front ends report that instead of crashing. CoreGraphics exports the same
+function as `CGSConfigureDisplayEnabled`, and the core falls back to that name.
 
 The signature `CGError SLSConfigureDisplayEnabled(CGDisplayConfigRef,
 CGDirectDisplayID, bool)` comes from disassembling the function on macOS
@@ -108,9 +147,13 @@ bit 0 of the third. The public `CGBeginDisplayConfiguration` resolves into
 SkyLight too, so the configuration object and the private call belong to the
 same library.
 
-macOS reports no UUID for an offline display (measured for the built-in display
-with the lid closed); whether a disabled external display behaves the same is
-still to be measured. To find a disabled display again, `on` matches its UUID,
-then vendor:model:serial on displays that report no UUID, then the display ID
-saved in `state.json`. `list` also reads SkyLight's private `SLSGetDisplayList`,
-which includes displays the public online and active lists leave out.
+While the test monitor was disabled, it kept its display ID, stayed in SkyLight's
+private `SLSGetDisplayList`, and still reported its vendor:model:serial, but
+macOS reported no UUID for it. To find a disabled display again, `on` matches
+its UUID, then vendor:model:serial on displays that report no UUID, then the
+display ID saved in `state.json`.
+
+Display names come from CoreDisplay's private
+`CoreDisplay_DisplayCreateInfoDictionary`, in the user's preferred language;
+unlike `NSScreen`, it works off the main thread and is current on every call.
+The built-in display is listed as "Built-in display".

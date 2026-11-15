@@ -1,0 +1,67 @@
+// Display Toggler: a menu bar app that turns external displays off and on the
+// way `dispctl` does, sharing its core, state file and lock.
+
+import AppKit
+import SwiftUI
+
+@main
+struct DisplayTogglerApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContentView(model: appDelegate.model)
+        } label: {
+            MenuBarIcon(model: appDelegate.model)
+        }
+        .menuBarExtraStyle(.window)
+    }
+}
+
+struct MenuBarIcon: View {
+    let model: DisplayModel
+
+    var body: some View {
+        Image(systemName: model.anyOff ? "rectangle.slash" : "display")
+            .accessibilityLabel(model.anyOff ? "Display Toggler, a display is off" : "Display Toggler")
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = DisplayModel()
+    private var terminationSource: DispatchSourceSignal?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // `kill` sends SIGTERM, which would otherwise end the app without
+        // turning its displays back on; route it through a normal quit.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        source.resume()
+        terminationSource = source
+        model.start()
+    }
+
+    /// Turns back on the displays the app turned off before letting it quit.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard model.needsRestoreOnQuit else { return .terminateNow }
+        Task {
+            let failures = await model.restoreForQuit()
+            sender.reply(toApplicationShouldTerminate: failures.isEmpty || confirmQuit(despite: failures))
+        }
+        return .terminateLater
+    }
+
+    private func confirmQuit(despite failures: [String]) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Display Toggler could not turn every display back on."
+        alert.informativeText = failures.joined(separator: "\n\n")
+            + "\n\nIf you quit, run `dispctl on` in Terminal, or log out and back in, to bring it back."
+        alert.addButton(withTitle: "Don't Quit")
+        alert.addButton(withTitle: "Quit Anyway")
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+}
