@@ -167,25 +167,24 @@ package func resolve(_ query: TargetQuery, snapshot: Snapshot, state: StateFile,
 package func placeRecords(_ state: StateFile, in snapshot: Snapshot)
     -> (byDisplay: [CGDirectDisplayID: DisabledRecord], unplaced: [DisabledRecord])
 {
-    var claims: [CGDirectDisplayID: [DisabledRecord]] = [:]
-    var unplaced: [DisabledRecord] = []
-    for record in state.disabled {
+    var claims: [CGDirectDisplayID: [Int]] = [:]
+    var unplacedIndices: [Int] = []
+    for (index, record) in state.disabled.enumerated() {
         if let id = (try? locate(record.identity, record: record, snapshot: snapshot, describing: ""))?.display?.id {
-            claims[id, default: []].append(record)
+            claims[id, default: []].append(index)
         } else {
-            unplaced.append(record)
+            unplacedIndices.append(index)
         }
     }
     var byDisplay: [CGDirectDisplayID: DisabledRecord] = [:]
-    for (id, records) in claims {
+    for (id, indices) in claims {
         // Several records land on one display when identical monitors report
         // no UUID. The one saved under this display ID keeps it; if none or
         // several were, none of them does, rather than guess.
-        let savedHere = records.filter { $0.displayID == id }
-        let owner = records.count == 1 ? records[0] : savedHere.count == 1 ? savedHere[0] : nil
-        if let owner { byDisplay[id] = owner }
-        unplaced += records.filter { $0 != owner }
+        let savedHere = indices.filter { state.disabled[$0].displayID == id }
+        let owner = indices.count == 1 ? indices[0] : savedHere.count == 1 ? savedHere[0] : nil
+        if let owner { byDisplay[id] = state.disabled[owner] }
+        unplacedIndices += indices.filter { $0 != owner }
     }
-    unplaced.sort { state.disabled.firstIndex(of: $0)! < state.disabled.firstIndex(of: $1)! }
-    return (byDisplay, unplaced)
+    return (byDisplay, unplacedIndices.sorted().map { state.disabled[$0] })
 }

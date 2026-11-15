@@ -135,12 +135,14 @@ monitor leave and come back and kept it off (tested on macOS 27.0.1).
 - `config.json`: the default display, as UUID plus vendor:model:serial.
 - `state.json`: one record per display dispctl or the app has disabled: last
   display ID, UUID, vendor:model:serial, name, which front end turned it off,
-  display mode, and the position and size of every active display at the
-  time. A disable writes it before it changes anything. `on` removes it once
-  the display is back and the arrangement is restored. If the restore fails,
-  the record stays, marked pending, so a later `on` can retry. A record for a
-  display that came back some other way (a restart) is cleared by the next
-  `on` without touching the arrangement.
+  display mode, and the position and size of every active display at the time.
+  A disable writes it before it changes anything. `on` removes it once the
+  display is back and the arrangement is restored. If the restore fails, the
+  record stays, marked pending, so a later `on` can retry. A record for a
+  display that came back some other way (a restart) is cleared by the next `on`
+  without touching the arrangement. There is no command yet to drop the record
+  of a monitor that is gone for good; quit the app and delete its entry from
+  the file.
 - `lock`: serialises everything that reads or changes displays or these files,
   across the CLI and the app, so neither shows the other's change half done.
 

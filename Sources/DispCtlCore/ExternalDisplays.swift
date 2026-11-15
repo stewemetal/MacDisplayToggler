@@ -94,6 +94,12 @@ package func enableDisplaysTurnedOffByApp(report: Reporter) -> [String] {
     }
 }
 
+/// Whether a display matching the record is active now.
+private func isActiveNow(_ record: DisabledRecord) -> Bool {
+    guard let now = try? Snapshot.take() else { return false }
+    return !record.identity.candidates(in: now.active).isEmpty
+}
+
 private enum RestorePass {
     case done
     case restored
@@ -114,29 +120,35 @@ private func restoreNextDisplayTurnedOffByApp(handled: inout Set<String>,
     let name = record.name ?? "A display"
     do {
         let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
-        let target = try resolve(record.query, snapshot: snapshot, state: state, config: ConfigFile(),
+        var target = try resolve(record.query, snapshot: snapshot, state: state, config: ConfigFile(),
                                  allowUnidentifiedID: true)
-        guard let display = target.display else {
+        guard let resolved = target.display else {
             report.info("\(name) is not connected, so it stays off until it is plugged in and turned on.")
             return .notConnected
         }
-        // With two identical monitors that report no UUID, the record may
-        // resolve to the twin; act only on the display it is placed on.
-        guard placeRecords(state, in: snapshot).byDisplay[display.id] == record else {
+        let placed = placeRecords(state, in: snapshot).byDisplay
+        if placed[resolved.id] != record {
+            // With identical monitors that report no UUID, the record has
+            // resolved to a twin. Skip it only when its own ID is gone and the
+            // twin belongs to another record; try an empty output at its own
+            // ID as any not-detected display; otherwise say so.
             let saved = snapshot.display(record.displayID)
-            if saved == nil || saved?.isPlaceholder == true {
-                // Nothing is at its own ID: it is the twin that is unplugged.
+            if saved == nil, placed[resolved.id] != nil {
                 report.info("\(name) is not connected (an identical monitor is), so it stays off.")
                 return .notConnected
             }
-            return .failed("\(name): it could not be told apart from another monitor of the same model, "
-                               + "so it was left off.")
+            guard let saved, saved.isPlaceholder else {
+                return .failed("\(name): it could not be told apart from another monitor of the same model, "
+                                   + "so it was left off.")
+            }
+            target = Target(display: saved, record: record)
         }
+        let display = target.display ?? resolved
         do {
             try turnOn(target, restore: true, dryRun: false, report: report)
-        } catch where display.isPlaceholder {
-            let text = (error as? ToolError)?.message ?? "\(error)"
-            throw ToolError("it was not detected and may be unplugged. \(text)")
+        } catch where display.isPlaceholder && !isActiveNow(record) {
+            throw ToolError("it was not detected and may be unplugged; "
+                                + ((error as? ToolError)?.message ?? "\(error)"))
         }
         return .restored
     } catch {
