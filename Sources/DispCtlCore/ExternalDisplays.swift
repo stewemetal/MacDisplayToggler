@@ -3,7 +3,8 @@ import Foundation
 
 /// One connected external display, on or off, as the menu bar app lists it.
 package struct ExternalDisplay: Identifiable, Equatable, Sendable {
-    /// Stays the same while the display is off, when macOS reports no UUID for it.
+    /// The monitor's UUID when macOS or a saved record has one, so it stays the
+    /// same while the display is off; otherwise its hardware numbers and ID.
     package var id: String
     package var displayID: CGDirectDisplayID
     package var name: String
@@ -15,27 +16,22 @@ package struct ExternalDisplay: Identifiable, Equatable, Sendable {
     package var record: DisabledRecord?
     /// False when it is the only active display, so turning it off would leave no screen.
     package var canTurnOff: Bool
-    /// How `disable` and `enable` address it: the same targets the CLI takes.
+    /// How `disable` and `enable` address it.
     package var query: TargetQuery
 }
 
 /// The external displays macOS reports now, on or off, with the record for
-/// each one dispctl or the app turned off. The built-in display, unused
-/// outputs and records for displays that are no longer connected are left out.
+/// each one dispctl or the app turned off. The built-in display and outputs
+/// with nothing identifiable on them are left out. A disabled monitor still
+/// reports its vendor and model (measured with the test monitor), so a record whose
+/// ID now shows only an empty output belongs to a monitor that is unplugged.
 package func externalDisplays(snapshot: Snapshot, state: StateFile) -> [ExternalDisplay] {
     let records = placeRecords(state, in: snapshot).byDisplay
     let activeIDs = snapshot.active.map(\.id)
     return snapshot.displays.compactMap { display in
+        guard !display.isBuiltin, !display.isPlaceholder else { return nil }
         let record = records[display.id]
-        guard !display.isBuiltin, !display.isPlaceholder || record != nil else { return nil }
         let uuid = display.uuid ?? record?.uuid
-        let query: TargetQuery = if let uuid {
-            .uuid(uuid)
-        } else if display.isIdentifiable {
-            .hardware(vendor: display.vendor, model: display.model, serial: display.serial)
-        } else {
-            .id(display.id)
-        }
         return ExternalDisplay(
             id: uuid ?? "\(display.hardware)@\(display.id)",
             displayID: display.id,
@@ -45,7 +41,9 @@ package func externalDisplays(snapshot: Snapshot, state: StateFile) -> [External
             size: display.isActive ? display.bounds.size : .zero,
             record: record,
             canTurnOff: display.isActive && !otherActiveIDs(than: display.id, in: activeIDs).isEmpty,
-            query: query)
+            // A UUID names one monitor. Without one, vendor:model:serial may
+            // match an identical monitor too, so pin the display ID instead.
+            query: uuid.map(TargetQuery.uuid) ?? .display(display.id, expected: display.identity))
     }
 }
 
@@ -60,20 +58,42 @@ package func loadExternalDisplays() throws -> [ExternalDisplay] {
 }
 
 /// Turns back on every display the app turned off, for when the app quits.
-/// Returns one message per display that could not be turned back on.
+/// Each display is handled in its own hold of the lock, with its record read
+/// again there, so a display the CLI has turned on, or off again, in the
+/// meantime is left as the CLI set it. Displays that are not connected are
+/// skipped; their records stay for when they are plugged in again. Returns
+/// one message per display that could not be turned back on, or for a state
+/// file that could not be read.
 package func enableDisplaysTurnedOffByApp(report: Reporter) -> [String] {
-    let records: [DisabledRecord]
-    do {
-        records = try Store.withLock { try Store.loadState().disabled.filter { $0.origin == .app } }
-    } catch {
-        return [(error as? ToolError)?.message ?? "\(error)"]
-    }
-    return records.compactMap { record in
+    var handled: Set<String> = []
+    var failures: [String] = []
+    func key(_ record: DisabledRecord) -> String { "\(record.displayID)@\(record.disabledAt.timeIntervalSince1970)" }
+    while true {
+        var current: DisabledRecord?
         do {
-            try enable(record.query, restore: true, dryRun: false, report: report)
-            return nil
+            let found: Bool = try Store.withLock {
+                let state = try Store.loadState()
+                guard let record = state.disabled.first(where: { $0.origin == .app && !handled.contains(key($0)) })
+                else { return false }
+                current = record
+                handled.insert(key(record))
+                let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
+                let target = try resolve(record.query, snapshot: snapshot, state: state, config: ConfigFile(),
+                                         allowUnidentifiedID: true)
+                guard let display = target.display, !display.isPlaceholder else {
+                    report.info("\(target.name) is not connected, so it stays off until it is plugged in and turned on.")
+                    return true
+                }
+                try turnOn(target, restore: true, dryRun: false, report: report)
+                return true
+            }
+            if !found { return failures }
         } catch {
-            return "\(record.name ?? "A display"): \((error as? ToolError)?.message ?? "\(error)")"
+            let text = (error as? ToolError)?.message ?? "\(error)"
+            // A failure before any record was picked (the lock, or reading the
+            // state file) would repeat; report it once and stop.
+            guard let current else { return failures + [text] }
+            failures.append("\(current.name ?? "A display"): \(text)")
         }
     }
 }

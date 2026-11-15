@@ -29,6 +29,12 @@ func displayUUID(_ id: CGDirectDisplayID) -> String? {
     return CFUUIDCreateString(nil, uuid) as String
 }
 
+/// CoreGraphics answers 0xFFFFFFFF for the vendor and model of a display ID it
+/// does not know (measured on macOS 27.0.1 for IDs 9001 and 12345).
+func isUnknownToCoreGraphics(vendor: UInt32, model: UInt32) -> Bool {
+    vendor == .max && model == .max
+}
+
 /// The monitor's product name in the user's language, from CoreDisplay; nil
 /// when it reports none.
 func displayName(_ id: CGDirectDisplayID) -> String? {
@@ -93,13 +99,18 @@ package struct Snapshot: Sendable {
             ordered.append(id)
         }
         let main = CGMainDisplayID()
-        let displays = ordered.map { id in
+        let displays = ordered.compactMap { id -> Display? in
+            let vendor = CGDisplayVendorNumber(id)
+            let model = CGDisplayModelNumber(id)
+            // A saved ID that no longer exists would otherwise read as an
+            // identifiable built-in display (CGDisplayIsBuiltin returns -1).
+            guard !isUnknownToCoreGraphics(vendor: vendor, model: model) else { return nil }
             let isBuiltin = CGDisplayIsBuiltin(id) != 0
             return Display(
                 id: id,
                 uuid: displayUUID(id),
-                vendor: CGDisplayVendorNumber(id),
-                model: CGDisplayModelNumber(id),
+                vendor: vendor,
+                model: model,
                 serial: CGDisplaySerialNumber(id),
                 isBuiltin: isBuiltin,
                 isOnline: online.contains(id),

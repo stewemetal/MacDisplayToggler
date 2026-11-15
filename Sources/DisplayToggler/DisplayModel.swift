@@ -9,6 +9,11 @@ import os
 final class DisplayWorker: Sendable {
     private let queue = DispatchQueue(label: "DisplayToggler.displays")
 
+    /// Main-actor isolated so a job reaches the queue before the caller
+    /// suspends, in the order the model submits them. A nonisolated async
+    /// function would first hop to the global executor, where two
+    /// submissions can swap places.
+    @MainActor
     func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
         try await withCheckedThrowingContinuation { continuation in
             queue.async { continuation.resume(with: Result(catching: work)) }
@@ -36,8 +41,13 @@ func message(for error: any Error) -> String {
 @Observable
 final class DisplayModel {
     private(set) var displays: [ExternalDisplay] = []
+    /// False until the first list has loaded, so the menu does not say there
+    /// is no display before it knows.
+    private(set) var hasLoaded = false
     /// Displays with a change in progress, mapped to the state they are going to.
     private(set) var pending: [ExternalDisplay.ID: Bool] = [:]
+    /// Set once a quit has started; the switches take no more changes.
+    private(set) var isQuitting = false
     /// The last failure, shown until the next change or until dismissed.
     var problem: String?
     /// What the core reported during the last change.
@@ -45,12 +55,10 @@ final class DisplayModel {
 
     var anyOff: Bool { displays.contains { !$0.isOn } }
 
-    /// True while a change is running or a display the app turned off is still off.
-    var needsRestoreOnQuit: Bool {
-        !pending.isEmpty || ((try? Store.loadState())?.disabled.contains { $0.origin == .app } ?? false)
-    }
-
     @ObservationIgnored private let worker = DisplayWorker()
+    /// The most recent change; each change waits for the one before it, so
+    /// awaiting this one waits for all of them.
+    @ObservationIgnored private var latestChange: Task<Void, Never>?
     @ObservationIgnored private var isRefreshing = false
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
@@ -79,6 +87,7 @@ final class DisplayModel {
                 refreshAgain = false
                 do {
                     displays = try await worker.run(loadExternalDisplays)
+                    hasLoaded = true
                 } catch {
                     problem = message(for: error)
                 }
@@ -88,12 +97,15 @@ final class DisplayModel {
     }
 
     func setDisplay(_ display: ExternalDisplay, on: Bool) {
-        guard pending[display.id] == nil, display.isOn != on else { return }
+        guard !isQuitting, pending[display.id] == nil, display.isOn != on else { return }
         pending[display.id] = on
         problem = nil
         let report = ReportLog()
         let query = display.query
-        Task {
+        let previous = latestChange
+        latestChange = Task {
+            await previous?.value
+            var failure: String?
             do {
                 try await worker.run {
                     if on {
@@ -104,18 +116,30 @@ final class DisplayModel {
                 }
             } catch {
                 let text = message(for: error)
-                problem = text
-                log.error("Turning \(display.name, privacy: .public) \(on ? "on" : "off") failed: \(text, privacy: .public)")
+                failure = text
+                let change = "\(display.name) \(on ? "on" : "off")"
+                log.error("Turning \(change, privacy: .public) failed: \(text, privacy: .public)")
             }
+            // Load the new state before releasing the switch, so it never
+            // shows its old position in between.
+            if let reloaded = try? await worker.run(loadExternalDisplays) { displays = reloaded }
+            if let failure { problem = failure }
             lastChange = report.all
             pending[display.id] = nil
-            refresh()
         }
     }
 
-    /// Waits for any change in progress, then turns back on every display the
-    /// app turned off. Returns a message per display that stayed off.
+    /// Stops the switches taking changes. Called as the quit starts, before
+    /// anything is awaited, so no change can slip in behind the restore.
+    func beginQuit() {
+        isQuitting = true
+    }
+
+    /// Waits for changes already started, then turns back on every display
+    /// the app turned off. Returns a message per display that stayed off, or
+    /// for a state file that could not be read.
     func restoreForQuit() async -> [String] {
+        await latestChange?.value
         let failures: [String]
         do {
             failures = try await worker.run { enableDisplaysTurnedOffByApp(report: .silent) }
@@ -124,6 +148,12 @@ final class DisplayModel {
         }
         for failure in failures { log.error("Restore on quit failed: \(failure, privacy: .public)") }
         return failures
+    }
+
+    /// For when the user cancels a quit that could not turn everything back on.
+    func cancelQuit() {
+        isQuitting = false
+        refresh()
     }
 
     /// The CLI changes the state file without the app's help; watching its

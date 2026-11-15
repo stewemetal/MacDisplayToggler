@@ -12,15 +12,16 @@ struct MenuContentView: View {
                 .padding(.top, 12)
                 .padding(.bottom, 6)
 
-            if model.displays.isEmpty {
-                Text("No external display is connected.")
+            if let note = emptyNote {
+                Text(note)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
             } else {
                 VStack(spacing: 0) {
                     ForEach(model.displays) { display in
-                        DisplayRow(display: display, pending: model.pending[display.id]) { on in
+                        DisplayRow(display: display, pending: model.pending[display.id],
+                                   isLocked: model.isQuitting) { on in
                             model.setDisplay(display, on: on)
                         }
                     }
@@ -62,12 +63,23 @@ struct MenuContentView: View {
         .frame(width: 320)
         .onAppear { model.refresh() }
     }
+
+    /// What to show instead of rows: nothing while there are rows, and no
+    /// claim about the displays before the first list has loaded (a load
+    /// failure shows in the problem banner).
+    private var emptyNote: String? {
+        guard model.displays.isEmpty else { return nil }
+        if model.hasLoaded { return "No external display is connected." }
+        return model.problem == nil ? "Looking for displays…" : nil
+    }
 }
 
 struct DisplayRow: View {
     let display: ExternalDisplay
     /// The state a change in progress is going to, or nil when none is running.
     let pending: Bool?
+    /// True while the app is quitting and takes no more changes.
+    let isLocked: Bool
     let setOn: @MainActor @Sendable (Bool) -> Void
 
     var body: some View {
@@ -97,7 +109,7 @@ struct DisplayRow: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                     .controlSize(.small)
-                    .disabled(display.isOn && !display.canTurnOff)
+                    .disabled(isLocked || (display.isOn && !display.canTurnOff))
             }
         }
         .padding(.horizontal, 8)

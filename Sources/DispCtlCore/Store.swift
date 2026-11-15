@@ -70,6 +70,14 @@ package struct DisabledRecord: Codable, Equatable, Sendable {
     /// The target `on` uses to bring this display back; `undoCommand` spells the same target.
     package var query: TargetQuery { uuid.map(TargetQuery.uuid) ?? .id(displayID) }
     package var undoCommand: String { "dispctl on " + (uuid.map { "uuid:\($0)" } ?? "id:\(displayID)") }
+
+    /// Whether `other` is a record for the same display under the same ID,
+    /// such as this record after it was marked restore-pending. A record with
+    /// no usable identity can only be told apart by its display ID.
+    func isSameDisplay(as other: DisabledRecord) -> Bool {
+        guard other.displayID == displayID else { return false }
+        return identity.isUsable ? identity.matches(other) : !other.identity.isUsable
+    }
 }
 
 extension DisabledRecord {
@@ -170,7 +178,7 @@ package enum Store {
 
     static func removeRecord(_ record: DisabledRecord) throws {
         var state = try loadState()
-        state.disabled.removeAll { record.identity.matches($0) && $0.displayID == record.displayID }
+        state.disabled.removeAll(where: record.isSameDisplay)
         try saveState(state)
     }
 

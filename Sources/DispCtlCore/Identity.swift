@@ -1,6 +1,6 @@
 import Foundation
 
-package struct Identity: Codable, Sendable {
+package struct Identity: Codable, Equatable, Sendable {
     package var uuid: String?
     package var vendor: UInt32
     package var model: UInt32

@@ -13,11 +13,13 @@ display turned off in one can be turned back on in the other.
 ## Status
 
 Built on an Apple silicon Mac with macOS 27.0.1 and Swift 6.4 (Command Line
-Tools). On 2026-11-15, `dispctl` 0.2.0 was tested live there with an external monitor on a Thunderbolt dock: `off --revert-after 15`, plain `off`
-and `on`, sleep and wake while off, and replugging the dock cable and the
-monitor cable while off. The display went dark and came back each time, and
-charging, the dock's Ethernet and its USB devices stayed up while it was off.
-The app and the 0.3.0 core it shares with the CLI have not been tested live yet.
+Tools). On 2026-11-15, `dispctl` 0.2.0 was tested live there with an external monitor on a Thunderbolt dock. `off --revert-after 15` (twice) and
+plain `off` turned the display dark, and the timer or `on` brought it back with
+the arrangement and main display as before. While it was off, it stayed off
+through sleep and wake and through replugging the dock cable and the monitor
+cable, until `on` ran; charging, the dock's Ethernet and its USB devices stayed
+up throughout. The app and the 0.3.0 core it shares with the CLI have not been
+tested live yet.
 
 ## Build and test
 
@@ -48,10 +50,17 @@ The menu lists every connected external display, on or off, with a switch for
 each. The switch does what `dispctl off` and `dispctl on` do, with the same
 safety rules. It is greyed out for the only active display.
 
-When the app quits (Quit, ⌘Q, logout, or `kill`), it first turns back on every
-display it turned off itself. Displays turned off with `dispctl` stay off. If
-one cannot be turned back on, the app says why and asks before quitting. A
-crash or `kill -9` skips this; use the recovery steps below.
+When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
+stops taking changes, waits for any change in progress, and turns back on
+every display it turned off itself. Displays turned off with `dispctl` stay
+off, and so do displays that are unplugged at the time; plug one in and turn
+it on in the app or with `dispctl on`. If a display cannot be turned back on,
+the app says why and asks before quitting. A crash or `kill -9` skips all of
+this; use the recovery steps below.
+
+Use the `dispctl` built alongside the app. `dispctl` 0.2.0 rewrites the state
+file without the marks that tell the app which displays it turned off, and the
+app then leaves those displays off when it quits.
 
 ## Commands
 
@@ -155,5 +164,11 @@ display ID saved in `state.json`.
 
 Display names come from CoreDisplay's private
 `CoreDisplay_DisplayCreateInfoDictionary`, in the user's preferred language;
-unlike `NSScreen`, it works off the main thread and is current on every call.
-The built-in display is listed as "Built-in display".
+unlike `NSScreen`, it works off the main thread and is asked afresh on every
+call. The built-in display is listed as "Built-in display" (0.2.0 used the
+`NSScreen` name, "Built-in Retina Display", so `name:retina` no longer finds
+it).
+
+For a display ID that no longer exists, CoreGraphics reports vendor and model
+0xFFFFFFFF and calls it built-in; such IDs are left out of the display list,
+and `on` reports the display as not connected.

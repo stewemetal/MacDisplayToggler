@@ -66,7 +66,7 @@ import Testing
 }
 
 @Suite struct PreferredNameTests {
-    let names = ["en_US": "Color LCD", "de_DE": "Farb-LCD", "hu": "Színes LCD", "ar": ""]
+    let names = ["en_US": "Color LCD", "de_AT": "Farb-LCD (AT)", "de_DE": "Farb-LCD", "hu": "Színes LCD", "ar": ""]
 
     @Test func exactLocaleFirst() {
         #expect(preferredName(in: names, languages: ["de-DE", "en-US"]) == "Farb-LCD")
@@ -74,7 +74,7 @@ import Testing
 
     @Test func sameLanguageWhenTheRegionDiffers() {
         #expect(preferredName(in: names, languages: ["hu-GB"]) == "Színes LCD")
-        #expect(preferredName(in: names, languages: ["de-AT"]) == "Farb-LCD")
+        #expect(preferredName(in: names, languages: ["de-CH"]) == "Farb-LCD (AT)")
     }
 
     @Test func fallsBackToUSEnglish() {
@@ -84,6 +84,15 @@ import Testing
     @Test func emptyNamesCountAsMissing() {
         #expect(preferredName(in: names, languages: ["ar"]) == "Color LCD")
         #expect(preferredName(in: ["en_US": ""], languages: ["en-US"]) == nil)
+    }
+}
+
+@Suite struct UnknownDisplayTests {
+    /// What CoreGraphics returned for IDs 9001 and 12345 on macOS 27.0.1.
+    @Test func recognisesWhatCoreGraphicsReturnsForAnUnknownID() {
+        #expect(isUnknownToCoreGraphics(vendor: .max, model: .max))
+        #expect(!isUnknownToCoreGraphics(vendor: 4321, model: 8765))
+        #expect(!isUnknownToCoreGraphics(vendor: 0, model: 0))
     }
 }
 

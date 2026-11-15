@@ -41,8 +41,8 @@ package enum PrivateAPI {
     }
 
     /// CoreDisplay's description of a display, with its product name in many
-    /// languages. Unlike NSScreen it works off the main thread and reflects
-    /// the current displays on every call.
+    /// languages. Unlike NSScreen it works off the main thread and is asked
+    /// afresh on every call, rather than read from a list kept per process.
     static let displayInfo: CreateInfoDictionary? =
         lookup([(coreDisplay, "CoreDisplay_DisplayCreateInfoDictionary")])
             .map { unsafeBitCast($0.0, to: CreateInfoDictionary.self) }

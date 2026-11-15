@@ -44,11 +44,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Turns back on the displays the app turned off before letting it quit.
+    /// Always deferred: whether there is anything to restore is read from the
+    /// state file under the lock, on the worker.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard model.needsRestoreOnQuit else { return .terminateNow }
+        model.beginQuit()
         Task {
             let failures = await model.restoreForQuit()
-            sender.reply(toApplicationShouldTerminate: failures.isEmpty || confirmQuit(despite: failures))
+            let quit = failures.isEmpty || confirmQuit(despite: failures)
+            if !quit { model.cancelQuit() }
+            sender.reply(toApplicationShouldTerminate: quit)
         }
         return .terminateLater
     }
@@ -56,9 +60,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func confirmQuit(despite failures: [String]) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Display Toggler could not turn every display back on."
+        alert.messageText = "Display Toggler could not finish turning its displays back on."
         alert.informativeText = failures.joined(separator: "\n\n")
-            + "\n\nIf you quit, run `dispctl on` in Terminal, or log out and back in, to bring it back."
+            + "\n\nIf you quit and a display stays dark, run `dispctl on` in Terminal, or log out and back in."
         alert.addButton(withTitle: "Don't Quit")
         alert.addButton(withTitle: "Quit Anyway")
         NSApp.activate()

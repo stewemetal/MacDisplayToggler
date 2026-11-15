@@ -2,8 +2,9 @@ import CoreGraphics
 import Foundation
 @testable import DispCtlCore
 
-// Display IDs from 9001 up name no real display, so the CoreGraphics calls the
-// code under test makes for them (mirroring checks) report nothing.
+// Display IDs from 9001 up name no real display. CoreGraphics answers -1 or
+// 0xFFFFFFFF for them, so tests pass in the answers they need, such as
+// mirroring, rather than ask it.
 
 let monitorUUID = "AAAAAAAA-0000-4000-8000-000000000001"
 let builtinUUID = "BBBBBBBB-0000-4000-8000-000000000002"

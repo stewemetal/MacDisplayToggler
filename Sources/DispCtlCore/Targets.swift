@@ -7,6 +7,9 @@ package enum TargetQuery: Equatable, Sendable {
     case uuid(String)
     case hardware(vendor: UInt32, model: UInt32, serial: UInt32)
     case name(String)
+    /// A row in the app: this display ID, as long as it still holds the
+    /// monitor the row showed. The CLI has no syntax for it.
+    case display(CGDirectDisplayID, expected: Identity)
 
     package init(_ text: String?) throws {
         guard let text, !text.isEmpty else { self = .configured; return }
@@ -144,6 +147,15 @@ package func resolve(_ query: TargetQuery, snapshot: Snapshot, state: StateFile,
             throw ToolError("the name '\(text)' matches more than one display; pass a display ID or UUID instead.",
                             code: ExitCode.usage)
         }
+    case .display(let id, let expected):
+        guard let display = snapshot.display(id), !display.isPlaceholder else { throw notFound("ID \(id)") }
+        guard !expected.isUsable || expected.accepts(display) else {
+            throw ToolError("display ID \(id) now belongs to another monitor; the list was out of date. Try again.",
+                            code: ExitCode.refused)
+        }
+        // Only the record that belongs to this display: an identical monitor
+        // elsewhere may have one that also matches on vendor and model.
+        return Target(display: display, record: placeRecords(state, in: snapshot).byDisplay[id])
     }
 }
 

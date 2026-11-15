@@ -14,8 +14,9 @@ package func turnOff(_ target: Target, snapshot: Snapshot, dryRun: Bool, origin:
         throw ToolError("refusing to disable the built-in display.", code: ExitCode.refused)
     }
     guard let display = target.display, display.isActive else {
-        if target.record != nil {
-            report.info("\(target.name) is already off (disabled by dispctl).")
+        if let record = target.record {
+            let by = record.origin == .app ? "Display Toggler" : "dispctl"
+            report.info("\(target.name) is already off (disabled by \(by)).")
             return nil
         }
         throw ToolError("\(target.name) is not active, so there is nothing to turn off.")
@@ -244,6 +245,12 @@ package func turnOn(_ target: Target, restore: Bool, dryRun: Bool, report: Repor
         return
     }
     guard let id = target.id else { throw notFound(target.name) }
+    guard target.display != nil else {
+        // CoreGraphics no longer knows the saved ID: the monitor is unplugged.
+        // Keep the record so `on` works once it is back.
+        throw ToolError("\(target.name) is not connected (macOS no longer knows display ID \(id)). "
+                            + "Plug it in, then run `dispctl on` again.", code: ExitCode.notFound)
+    }
     let api = try PrivateAPI.requireConfigureDisplayEnabled()
     if dryRun {
         report.info("Dry run: would enable \(target.name) (ID \(id)) with \(api.symbol).")
