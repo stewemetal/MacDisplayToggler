@@ -923,14 +923,12 @@ final class InterruptFlag: @unchecked Sendable {
     var signal: Int32 = 0
 }
 
-let interruptSignals = [SIGINT, SIGTERM, SIGHUP]
-
 /// Routes Ctrl-C, terminal hang-up and SIGTERM to a flag, so an interrupted
 /// `off --revert-after` re-enables the display instead of exiting. The flag is
 /// read just before the disable and during the wait; SIGKILL cannot be caught.
 func catchInterrupts() -> (InterruptFlag, [DispatchSourceSignal]) {
     let flag = InterruptFlag()
-    let sources = interruptSignals.map { number in
+    let sources = [SIGINT, SIGTERM, SIGHUP].map { number in
         signal(number, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
         source.setEventHandler { flag.signal = number }
@@ -938,11 +936,6 @@ func catchInterrupts() -> (InterruptFlag, [DispatchSourceSignal]) {
         return source
     }
     return (flag, sources)
-}
-
-/// Gives the signals their default action back, so a hung re-enable can still be stopped.
-func restoreDefaultSignals() {
-    for number in interruptSignals { signal(number, SIG_DFL) }
 }
 
 // MARK: - Commands
@@ -1141,10 +1134,11 @@ func off(_ argv: [String]) throws {
         return
     }
     print("Re-enabling in \(revertAfter) s; Ctrl-C re-enables now.")
+    // The signals stay ignored until the process exits, so a second Ctrl-C or
+    // hang-up cannot stop the re-enable halfway.
     withExtendedLifetime(sources) {
         _ = waitUntil(timeout: TimeInterval(revertAfter)) { flag.signal != 0 }
     }
-    restoreDefaultSignals()
     if flag.signal != 0 { print("Interrupted; re-enabling now.") }
     try Store.withLock {
         let state = try Store.loadState()
@@ -1152,9 +1146,15 @@ func off(_ argv: [String]) throws {
         let current = state.record(for: record.identity)
         let target = try locate(record.identity, record: current ?? record, snapshot: snapshot,
                                 describing: record.name ?? "the display")
-        // Another `dispctl on` handled the display during the wait; leave its result alone.
-        if current == nil, target.display?.isActive == true {
-            print("\(target.name) is already on; nothing to revert.")
+        if let display = target.display, display.isActive {
+            // state.json keeps whole seconds, so compare the timestamps loosely.
+            guard let current, abs(current.disabledAt.timeIntervalSince(record.disabledAt)) < 1 else {
+                // Another `dispctl on` handled the display during the wait; leave its result alone.
+                print("\(target.name) is already on; nothing to revert.")
+                return
+            }
+            print("\(target.name) came back on its own during the wait.")
+            try finishRestore(current, display: display, restore: true)
             return
         }
         try turnOn(target, restore: true, dryRun: false)

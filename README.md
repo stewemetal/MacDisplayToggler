@@ -29,7 +29,7 @@ project or package dependencies are involved.
 | `dispctl list [--all]` | Every display macOS knows about: ID, name, UUID, vendor:model:serial, built-in or external, active, online, main, and whether dispctl disabled it. `--all` also shows the unused display outputs that SkyLight lists. |
 | `dispctl status [target]` | Whether the target is on or off, with its ID, UUID and flags. |
 | `dispctl off [target]` | Disables the target and prints the command that brings it back. |
-| `dispctl off [target] --revert-after <s>` | Disables the target, then re-enables it `s` seconds after it went off (1 to 3600). Ctrl-C, closing the terminal or `kill` (SIGTERM) re-enables it early, once the disable step has finished. Use this for first tries on a new setup. |
+| `dispctl off [target] --revert-after <s>` | Disables the target, then re-enables it `s` seconds after it went off (1 to 3600). Ctrl-C, closing the terminal or `kill` (SIGTERM) re-enables it early, right after the disable step if it comes during it; one that arrives before the disable request goes out cancels it instead. Use this for first tries on a new setup. |
 | `dispctl on [target]` | Re-enables the target and puts back the arrangement and resolution saved by `off` where macOS did not. Since macOS makes the display at the arrangement's origin the main one, that includes the main display. `--no-restore` skips the restore. |
 | `dispctl toggle [target]` | `off` if the target is on, `on` if it is off. |
 | `dispctl set-default <target>` | Chooses the display used when a command gets no target. |
@@ -64,9 +64,9 @@ not found. Every failure prints a message to standard error.
 
 `--revert-after` cannot help when the process is killed with `kill -9`, when the
 private call itself hangs, or when `on` is broken, since it uses the same code
-as `on`. When the disable step fails, `off` exits at once with the command that
-brings the display back, and no timer runs. Keep the recovery steps below at
-hand for first tries.
+as `on`. When the disable step fails, `off` exits at once and no timer runs; if
+the outcome is unclear, it prints the command that brings the display back.
+Keep the recovery steps below at hand for first tries.
 
 ## Recovery if the monitor stays dark
 
