@@ -3,8 +3,9 @@ import Foundation
 @testable import DispCtlCore
 
 // Display IDs from 9001 up name no real display. CoreGraphics answers -1 or
-// 0xFFFFFFFF for them, so tests pass in the answers they need, such as
-// mirroring, rather than ask it.
+// 0xFFFFFFFF for them. Where that answer would decide a test (whether a
+// display is mirrored), the test passes in its own; elsewhere it only means
+// "mirrors no other display".
 
 let monitorUUID = "AAAAAAAA-0000-4000-8000-000000000001"
 let builtinUUID = "BBBBBBBB-0000-4000-8000-000000000002"

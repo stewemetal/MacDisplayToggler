@@ -37,7 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // turning its displays back on; route it through a normal quit.
         signal(SIGTERM, SIG_IGN)
         let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-        source.setEventHandler { MainActor.assumeIsolated { NSApp.terminate(nil) } }
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                // One quit at a time: a second SIGTERM during the restore is ignored.
+                guard self?.model.isQuitting == false else { return }
+                NSApp.terminate(nil)
+            }
+        }
         source.resume()
         terminationSource = source
         model.start()
@@ -61,7 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = "Display Toggler could not finish turning its displays back on."
-        alert.informativeText = failures.joined(separator: "\n\n")
+        // Core messages start lowercase, written to follow "dispctl: ".
+        let lines = failures.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        alert.informativeText = lines.joined(separator: "\n\n")
             + "\n\nIf you quit and a display stays dark, run `dispctl on` in Terminal, or log out and back in."
         alert.addButton(withTitle: "Don't Quit")
         alert.addButton(withTitle: "Quit Anyway")

@@ -123,8 +123,9 @@ func placementsToRestore(
             }
             return display.id == placement.displayID
         }
-        guard let match, !pairs.contains(where: { $0.display.id == match.id }) else {
-            return .failure(ToolError("the active displays are not the ones saved with it"))
+        guard let match else { return .failure(ToolError("the active displays are not the ones saved with it")) }
+        guard !pairs.contains(where: { $0.display.id == match.id }) else {
+            return .failure(ToolError("two saved positions belong to the same display"))
         }
         pairs.append((match, placement))
     }

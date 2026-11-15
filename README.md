@@ -47,15 +47,19 @@ bar manager such as Hidden Bar may place it in its hidden section; Command-drag
 it to where you want it.
 
 The menu lists every connected external display, on or off, with a switch for
-each. The switch does what `dispctl off` and `dispctl on` do, with the same
+each. A display that dispctl or the app turned off, and that macOS now shows
+only as an empty output, is listed as "Not detected; it may be unplugged": an
+unplugged monitor looks like that, and so might a monitor that reports nothing
+about itself while off (the test monitor does report itself; others are untested). The switch does what `dispctl off` and `dispctl on` do, with the same
 safety rules. It is greyed out for the only active display.
 
 When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
 stops taking changes, waits for any change in progress, and turns back on
 every display it turned off itself. Displays turned off with `dispctl` stay
-off, and so do displays that are unplugged at the time; plug one in and turn
-it on in the app or with `dispctl on`. If a display cannot be turned back on,
-the app says why and asks before quitting. A crash or `kill -9` skips all of
+off, and so do displays whose ID macOS no longer knows (unplugged); plug one
+in and turn it on in the app or with `dispctl on`. A display listed as not
+detected is tried anyway, which can take ten seconds. If a display cannot be
+turned back on, the app says why and asks before quitting. A crash or `kill -9` skips all of
 this; use the recovery steps below.
 
 Use the `dispctl` built alongside the app. `dispctl` 0.2.0 rewrites the state
@@ -170,5 +174,6 @@ call. The built-in display is listed as "Built-in display" (0.2.0 used the
 it).
 
 For a display ID that no longer exists, CoreGraphics reports vendor and model
-0xFFFFFFFF and calls it built-in; such IDs are left out of the display list,
-and `on` reports the display as not connected.
+0xFFFFFFFF, and `CGDisplayIsBuiltin` returns -1, which reads as true; such IDs
+are left out of the display list, and `on` reports the display as not
+connected.

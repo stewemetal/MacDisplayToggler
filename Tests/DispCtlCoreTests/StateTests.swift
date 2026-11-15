@@ -32,7 +32,7 @@ import Testing
         saved.layout[1].uuid = monitorUUID
         #expect {
             try pairs(saved, active: [builtin(), monitor()]).get()
-        } throws: { ($0 as? ToolError)?.message == "the active displays are not the ones saved with it" }
+        } throws: { ($0 as? ToolError)?.message == "two saved positions belong to the same display" }
     }
 
     @Test func aSizeChangeOnlyPassesWhenTheSavedModeIsComingBack() throws {
@@ -66,17 +66,31 @@ import Testing
               "displayID" : 4,
               "layout" : [
                 {
-                  "displayID" : 4, "height" : 1440, "name" : "WIDE34MON",
-                  "uuid" : "AAAAAAAA-0000-4000-8000-000000000001", "width" : 2560, "x" : 0, "y" : 0
+                  "displayID" : 4,
+                  "height" : 1440,
+                  "name" : "WIDE34MON",
+                  "uuid" : "AAAAAAAA-0000-4000-8000-000000000001",
+                  "width" : 2560,
+                  "x" : 0,
+                  "y" : 0
                 },
                 {
-                  "displayID" : 1, "height" : 982, "name" : "Built-in Retina Display",
-                  "uuid" : "BBBBBBBB-0000-4000-8000-000000000002", "width" : 1512, "x" : 524, "y" : 1440
+                  "displayID" : 1,
+                  "height" : 982,
+                  "name" : "Built-in Retina Display",
+                  "uuid" : "BBBBBBBB-0000-4000-8000-000000000002",
+                  "width" : 1512,
+                  "x" : 524,
+                  "y" : 1440
                 }
               ],
               "mode" : {
-                "height" : 1440, "ioDisplayModeID" : 12, "pixelHeight" : 1440, "pixelWidth" : 2560,
-                "refreshRate" : 60, "width" : 2560
+                "height" : 1440,
+                "ioDisplayModeID" : 12,
+                "pixelHeight" : 1440,
+                "pixelWidth" : 2560,
+                "refreshRate" : 60,
+                "width" : 2560
               },
               "model" : 8765,
               "name" : "WIDE34MON",
@@ -127,7 +141,7 @@ import Testing
         var pending = saved
         pending.restorePending = true
         #expect(saved.isSameDisplay(as: pending))
-        #expect(!saved.isSameDisplay(as: record(for: monitor(9005))))
+        #expect(!saved.isSameDisplay(as: record(for: display(9004, vendor: 4, model: 5))))
         #expect(!saved.isSameDisplay(as: record(for: display(9004, uuid: "00000000-0000-0000-0000-000000000005"))))
     }
 }
@@ -169,13 +183,38 @@ import Testing
         #expect(list.map(\.name) == ["WIDE34MON"])
     }
 
-    /// `Snapshot.take` adds every saved ID; once the monitor is unplugged,
-    /// that ID shows an empty output, or nothing.
-    @Test func leavesOutRecordsForDisconnectedDisplays() {
-        let saved = record(for: monitor(), origin: .app)
-        let state = StateFile(disabled: [saved])
-        #expect(externalDisplays(snapshot: snapshot(builtin(main: true), placeholder(9004)), state: state).isEmpty)
+    /// `Snapshot.take` adds every saved ID. An empty output there may be an
+    /// unplugged monitor or one that reports nothing while off, so it stays
+    /// listed, marked as not detected.
+    @Test func aRecordAtAnEmptyOutputIsListedAsNotDetected() throws {
+        let state = StateFile(disabled: [record(for: monitor(), origin: .app)])
+        let list = externalDisplays(snapshot: snapshot(builtin(main: true), placeholder(9004)), state: state)
+        #expect(list.map(\.name) == ["WIDE34MON"])
+        let row = try #require(list.first)
+        #expect(!row.isDetected && !row.isOn)
+        #expect(row.query == .uuid(monitorUUID))
+        let empty = externalDisplays(snapshot: snapshot(builtin(main: true), placeholder(9004)), state: StateFile())
+        #expect(empty.isEmpty)
+    }
+
+    /// A saved ID CoreGraphics no longer knows is not in the snapshot at all.
+    @Test func leavesOutRecordsWhoseDisplayIsGone() {
+        let state = StateFile(disabled: [record(for: monitor(), origin: .app)])
         #expect(externalDisplays(snapshot: snapshot(builtin(main: true)), state: state).isEmpty)
+    }
+
+    /// Monitor A (9004) is off with a CLI record; its twin C, saved as 9006 by
+    /// the app, is unplugged. C's record also matches A on vendor and model.
+    @Test(arguments: [false, true])
+    func theRecordSavedUnderADisplaysIDKeepsIt(appRecordFirst: Bool) {
+        let a = display(9004, vendor: 4321, model: 8765, active: false, name: "WIDE34MON")
+        let cliRecord = record(for: a, origin: .cli)
+        var appRecord = record(for: display(9006, vendor: 4321, model: 8765), origin: .app)
+        appRecord.uuid = "00000000-0000-0000-0000-000000000008"
+        let state = StateFile(disabled: appRecordFirst ? [appRecord, cliRecord] : [cliRecord, appRecord])
+        let placed = placeRecords(state, in: snapshot(builtin(main: true), a))
+        #expect(placed.byDisplay[9004] == cliRecord)
+        #expect(placed.unplaced == [appRecord])
     }
 
     /// Two identical monitors that report no UUID while off: each switch must
@@ -216,7 +255,7 @@ import Testing
         let report = Reporter(info: { lines.all.append($0) }, warning: { _ in })
         let result = try turnOff(Target(display: monitor(on: false), record: saved),
                                  snapshot: snapshot(builtin(main: true), monitor(on: false)),
-                                 dryRun: false, origin: .cli, report: report)
+                                 dryRun: true, origin: .cli, report: report)
         #expect(result == nil)
         #expect(lines.all == ["WIDE34MON is already off (disabled by \(by))."])
     }

@@ -153,8 +153,10 @@ package func resolve(_ query: TargetQuery, snapshot: Snapshot, state: StateFile,
             throw ToolError("display ID \(id) now belongs to another monitor; the list was out of date. Try again.",
                             code: ExitCode.refused)
         }
-        // Only the record that belongs to this display: an identical monitor
-        // elsewhere may have one that also matches on vendor and model.
+        // Only the record placed on this display: an identical monitor's record
+        // may also match on vendor and model. The identity check above cannot
+        // tell identical serial-0 monitors apart if they swap IDs between the
+        // list and the click; that window is a replug.
         return Target(display: display, record: placeRecords(state, in: snapshot).byDisplay[id])
     }
 }
@@ -167,10 +169,18 @@ package func placeRecords(_ state: StateFile, in snapshot: Snapshot)
     var byDisplay: [CGDirectDisplayID: DisabledRecord] = [:]
     var unplaced: [DisabledRecord] = []
     for record in state.disabled {
-        if let id = (try? locate(record.identity, record: record, snapshot: snapshot, describing: ""))?.display?.id {
-            byDisplay[id] = record
-        } else {
+        guard let id = (try? locate(record.identity, record: record, snapshot: snapshot, describing: ""))?.display?.id
+        else {
             unplaced.append(record)
+            continue
+        }
+        // Two records can land on one display when identical monitors report
+        // no UUID; the one saved under this display ID keeps it.
+        if let existing = byDisplay[id], existing.displayID == id, record.displayID != id {
+            unplaced.append(record)
+        } else {
+            if let existing = byDisplay[id] { unplaced.append(existing) }
+            byDisplay[id] = record
         }
     }
     return (byDisplay, unplaced)

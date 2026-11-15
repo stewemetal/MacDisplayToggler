@@ -30,7 +30,7 @@ struct MenuContentView: View {
             }
 
             if let problem = model.problem {
-                ProblemBanner(text: problem) { model.problem = nil }
+                ProblemBanner(text: problem) { model.dismissProblem() }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
             }
@@ -55,10 +55,13 @@ struct MenuContentView: View {
             Divider()
                 .padding(.vertical, 4)
 
-            MenuButton(title: "Quit Display Toggler", shortcut: "⌘Q") { NSApp.terminate(nil) }
-                .keyboardShortcut("q")
-                .padding(.horizontal, 6)
-                .padding(.bottom, 6)
+            MenuButton(title: model.isQuitting ? "Quitting…" : "Quit Display Toggler", shortcut: "⌘Q") {
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("q")
+            .disabled(model.isQuitting)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 6)
         }
         .frame(width: 320)
         .onAppear { model.refresh() }
@@ -127,6 +130,7 @@ struct DisplayRow: View {
             if !display.canTurnOff { parts.append("only active display") }
             return parts.joined(separator: " · ")
         }
+        if !display.isDetected { return "Not detected; it may be unplugged" }
         guard let record = display.record else { return "Off, but not turned off here or by dispctl" }
         let by = record.origin == .app ? "Display Toggler" : "dispctl"
         let when = Calendar.current.isDateInToday(record.disabledAt)

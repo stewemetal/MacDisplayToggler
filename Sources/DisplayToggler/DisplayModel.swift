@@ -122,7 +122,11 @@ final class DisplayModel {
             }
             // Load the new state before releasing the switch, so it never
             // shows its old position in between.
-            if let reloaded = try? await worker.run(loadExternalDisplays) { displays = reloaded }
+            if let reloaded = try? await worker.run(loadExternalDisplays) {
+                displays = reloaded
+            } else {
+                refresh()
+            }
             if let failure { problem = failure }
             lastChange = report.all
             pending[display.id] = nil
@@ -140,14 +144,24 @@ final class DisplayModel {
     /// for a state file that could not be read.
     func restoreForQuit() async -> [String] {
         await latestChange?.value
+        let log = log
+        let report = Reporter(info: { log.info("Restore on quit: \($0, privacy: .public)") },
+                              warning: { log.warning("Restore on quit: \($0, privacy: .public)") })
         let failures: [String]
         do {
-            failures = try await worker.run { enableDisplaysTurnedOffByApp(report: .silent) }
+            failures = try await worker.run { enableDisplaysTurnedOffByApp(report: report) }
         } catch {
             failures = [message(for: error)]
         }
         for failure in failures { log.error("Restore on quit failed: \(failure, privacy: .public)") }
         return failures
+    }
+
+    /// Hides the problem banner; before the first list has loaded, also tries
+    /// loading again, so the menu is not left waiting on nothing.
+    func dismissProblem() {
+        problem = nil
+        if !hasLoaded { refresh() }
     }
 
     /// For when the user cancels a quit that could not turn everything back on.
