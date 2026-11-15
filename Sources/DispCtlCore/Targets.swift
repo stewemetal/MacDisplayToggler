@@ -162,26 +162,30 @@ package func resolve(_ query: TargetQuery, snapshot: Snapshot, state: StateFile,
 }
 
 /// Which display, if any, each saved record belongs to, using the same lookup
-/// as `status` and `on`. Records that match no display come back in `unplaced`.
+/// as `status` and `on`. Records that match no display, or that lose (or tie
+/// for) a display to another record, come back in `unplaced`.
 package func placeRecords(_ state: StateFile, in snapshot: Snapshot)
     -> (byDisplay: [CGDirectDisplayID: DisabledRecord], unplaced: [DisabledRecord])
 {
-    var byDisplay: [CGDirectDisplayID: DisabledRecord] = [:]
+    var claims: [CGDirectDisplayID: [DisabledRecord]] = [:]
     var unplaced: [DisabledRecord] = []
     for record in state.disabled {
-        guard let id = (try? locate(record.identity, record: record, snapshot: snapshot, describing: ""))?.display?.id
-        else {
-            unplaced.append(record)
-            continue
-        }
-        // Two records can land on one display when identical monitors report
-        // no UUID; the one saved under this display ID keeps it.
-        if let existing = byDisplay[id], existing.displayID == id, record.displayID != id {
-            unplaced.append(record)
+        if let id = (try? locate(record.identity, record: record, snapshot: snapshot, describing: ""))?.display?.id {
+            claims[id, default: []].append(record)
         } else {
-            if let existing = byDisplay[id] { unplaced.append(existing) }
-            byDisplay[id] = record
+            unplaced.append(record)
         }
     }
+    var byDisplay: [CGDirectDisplayID: DisabledRecord] = [:]
+    for (id, records) in claims {
+        // Several records land on one display when identical monitors report
+        // no UUID. The one saved under this display ID keeps it; if none or
+        // several were, none of them does, rather than guess.
+        let savedHere = records.filter { $0.displayID == id }
+        let owner = records.count == 1 ? records[0] : savedHere.count == 1 ? savedHere[0] : nil
+        if let owner { byDisplay[id] = owner }
+        unplaced += records.filter { $0 != owner }
+    }
+    unplaced.sort { state.disabled.firstIndex(of: $0)! < state.disabled.firstIndex(of: $1)! }
     return (byDisplay, unplaced)
 }

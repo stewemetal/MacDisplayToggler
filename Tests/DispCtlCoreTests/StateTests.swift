@@ -234,6 +234,32 @@ import Testing
         #expect(targets[1].record == secondRecord)
     }
 
+    /// A record without a UUID at an empty output: the row has no identity
+    /// to pin, so it uses the record's own target, which reaches that output.
+    @Test func aNotDetectedRowWithoutUUIDUsesItsRecordsTarget() throws {
+        let saved = record(for: display(9009, vendor: 3, model: 4, name: "No UUID"), origin: .app)
+        let state = StateFile(disabled: [saved])
+        let shown = snapshot(builtin(main: true), placeholder(9009))
+        let row = try #require(externalDisplays(snapshot: shown, state: state).first)
+        #expect(row.query == .id(9009))
+        let target = try resolve(row.query, snapshot: shown, state: state, config: ConfigFile(),
+                                 allowUnidentifiedID: true)
+        #expect(target.display?.id == 9009)
+        #expect(target.record == saved)
+    }
+
+    /// Identical monitors where neither record was saved under the display's
+    /// current ID: no guess, both stay unplaced.
+    @Test func aTieWithNoRecordSavedUnderTheIDPlacesNeither() {
+        let replugged = display(9010, vendor: 4321, model: 8765, active: false, name: "WIDE34MON")
+        let cliRecord = record(for: display(9004, vendor: 4321, model: 8765), origin: .cli)
+        let appRecord = record(for: display(9006, vendor: 4321, model: 8765), origin: .app)
+        let state = StateFile(disabled: [cliRecord, appRecord])
+        let placed = placeRecords(state, in: snapshot(builtin(main: true), replugged))
+        #expect(placed.byDisplay.isEmpty)
+        #expect(placed.unplaced == [cliRecord, appRecord])
+    }
+
     @Test func aPinnedIDThatNowHoldsAnotherMonitorIsRefused() {
         let query = TargetQuery.display(9004, expected: monitor(on: false).identity)
         let other = display(9004, uuid: "00000000-0000-0000-0000-000000000007", vendor: 4, model: 5)

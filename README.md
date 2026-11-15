@@ -48,19 +48,20 @@ it to where you want it.
 
 The menu lists every connected external display, on or off, with a switch for
 each. A display that dispctl or the app turned off, and that macOS now shows
-only as an empty output, is listed as "Not detected; it may be unplugged": an
-unplugged monitor looks like that, and so might a monitor that reports nothing
-about itself while off (the test monitor does report itself; others are untested). The switch does what `dispctl off` and `dispctl on` do, with the same
-safety rules. It is greyed out for the only active display.
+only as an empty output, is listed as "Not detected; it may be unplugged". That
+could be an unplugged monitor whose ID macOS keeps, or a monitor that reports
+nothing about itself while off; neither has been measured (the test monitor reports
+itself while off). The switch does what `dispctl off` and `dispctl on` do, with
+the same safety rules. It is greyed out for the only active display.
 
 When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
-stops taking changes, waits for any change in progress, and turns back on
-every display it turned off itself. Displays turned off with `dispctl` stay
-off, and so do displays whose ID macOS no longer knows (unplugged); plug one
-in and turn it on in the app or with `dispctl on`. A display listed as not
-detected is tried anyway, which can take ten seconds. If a display cannot be
-turned back on, the app says why and asks before quitting. A crash or `kill -9` skips all of
-this; use the recovery steps below.
+stops taking changes, waits for any change in progress, and turns back on every
+display it turned off itself. Displays turned off with `dispctl` stay off, and
+so do displays whose ID macOS no longer knows (unplugged); plug one in and turn
+it on in the app or with `dispctl on`. A display listed as not detected is
+tried anyway, which can take ten seconds per display. If a display cannot be
+turned back on, the app says why and asks before quitting. A crash or `kill -9`
+skips all of this; use the recovery steps below.
 
 Use the `dispctl` built alongside the app. `dispctl` 0.2.0 rewrites the state
 file without the marks that tell the app which displays it turned off, and the

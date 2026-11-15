@@ -32,8 +32,11 @@ struct MenuBarIcon: View {
 /// nested run loop until the restore replies; inside a main-queue block that
 /// loop cannot run the main-actor task that restores and replies, and the
 /// quit hangs (seen with SIGTERM, whose handler runs on the main queue).
+/// Two requests before the timer fires (a double click, two SIGTERMs) make one.
 @MainActor
 func requestQuit() {
+    NSObject.cancelPreviousPerformRequests(withTarget: NSApp as Any,
+                                           selector: #selector(NSApplication.terminate(_:)), object: nil)
     NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
 }
 

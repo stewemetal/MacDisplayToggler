@@ -89,7 +89,8 @@ final class DisplayModel {
                     displays = try await worker.run(loadExternalDisplays)
                     hasLoaded = true
                 } catch {
-                    problem = message(for: error)
+                    // Keep a change's own error if one is showing.
+                    if problem == nil { problem = message(for: error) }
                 }
             } while refreshAgain
             isRefreshing = false
@@ -120,8 +121,8 @@ final class DisplayModel {
                 let change = "\(display.name) \(on ? "on" : "off")"
                 log.error("Turning \(change, privacy: .public) failed: \(text, privacy: .public)")
             }
-            // Load the new state before releasing the switch, so it never
-            // shows its old position in between.
+            // Load the new state before releasing the switch, so it does not
+            // show its old position in between (unless that load fails).
             if let reloaded = try? await worker.run(loadExternalDisplays) {
                 displays = reloaded
             } else {
@@ -145,7 +146,7 @@ final class DisplayModel {
     func restoreForQuit() async -> [String] {
         await latestChange?.value
         let log = log
-        let report = Reporter(info: { log.info("Restore on quit: \($0, privacy: .public)") },
+        let report = Reporter(info: { log.notice("Restore on quit: \($0, privacy: .public)") },
                               warning: { log.warning("Restore on quit: \($0, privacy: .public)") })
         let failures: [String]
         do {
