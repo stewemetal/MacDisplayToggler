@@ -121,16 +121,12 @@ final class DisplayModel {
                 log.error("Turning \(change, privacy: .public) failed: \(text, privacy: .public)")
             }
             // Load the new state before releasing the switch, so it does not
-            // show its old position in between. If that load fails, show the
-            // change's own error if it had one, else the load's, and when the
-            // change worked, try loading again.
-            do {
-                displays = try await worker.run(loadExternalDisplays)
-            } catch {
-                if failure == nil {
-                    failure = message(for: error)
-                    refresh()
-                }
+            // show its old position in between. If that load fails, try again
+            // through refresh(), which reports its own error if it fails too.
+            if let reloaded = try? await worker.run(loadExternalDisplays) {
+                displays = reloaded
+            } else {
+                refresh()
             }
             if let failure { problem = failure }
             lastChange = report.all

@@ -122,18 +122,18 @@ private func restoreNextDisplayTurnedOffByApp(handled: inout Set<String>,
         let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
         var target = try resolve(record.query, snapshot: snapshot, state: state, config: ConfigFile(),
                                  allowUnidentifiedID: true)
-        guard let resolved = target.display else {
+        guard var display = target.display else {
             report.info("\(name) is not connected, so it stays off until it is plugged in and turned on.")
             return .notConnected
         }
         let placed = placeRecords(state, in: snapshot).byDisplay
-        if placed[resolved.id] != record {
+        if placed[display.id] != record {
             // With identical monitors that report no UUID, the record has
             // resolved to a twin. Skip it only when its own ID is gone and the
             // twin belongs to another record; try an empty output at its own
             // ID as any not-detected display; otherwise say so.
             let saved = snapshot.display(record.displayID)
-            if saved == nil, placed[resolved.id] != nil {
+            if saved == nil, placed[display.id] != nil {
                 report.info("\(name) is not connected (an identical monitor is), so it stays off.")
                 return .notConnected
             }
@@ -141,9 +141,9 @@ private func restoreNextDisplayTurnedOffByApp(handled: inout Set<String>,
                 return .failed("\(name): it could not be told apart from another monitor of the same model, "
                                    + "so it was left off.")
             }
+            display = saved
             target = Target(display: saved, record: record)
         }
-        let display = target.display ?? resolved
         do {
             try turnOn(target, restore: true, dryRun: false, report: report)
         } catch where display.isPlaceholder && !isActiveNow(record) {
