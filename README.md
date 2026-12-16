@@ -18,8 +18,13 @@ plain `off` turned the display dark, and the timer or `on` brought it back with
 the arrangement and main display as before. While it was off, it stayed off
 through sleep and wake and through replugging the dock cable and the monitor
 cable, until `on` ran; charging, the dock's Ethernet and its USB devices stayed
-up throughout. The app and the 0.3.0 core it shares with the CLI have not been
-tested live yet.
+up throughout.
+
+Version 0.3.0, the first with the app, has been in use on the same Mac since
+then, and the app's switch turns the test monitor off and back on. `dispctl` 0.3.0 has
+run live only with commands that change nothing (`list`, `status` and
+`--dry-run`), including on a display the app had turned off. The tests above
+have not been recorded for 0.3.0.
 
 ## Build and test
 
@@ -37,7 +42,9 @@ needs:
 - The app spells one `@State` property without the macro (see
   `MenuButton`), because the Command Line Tools ship no SwiftUI macro plugin.
 
-`build.sh` signs the app ad hoc, which is enough to run it on this Mac.
+`build.sh` signs the app ad hoc, which is enough to run it on this Mac. To
+install, copy `build/DisplayToggler.app` to `/Applications` and `build/dispctl`
+to a directory on your `PATH`, such as `~/.local/bin`, both from the same build.
 
 ## Display Toggler (menu bar app)
 
