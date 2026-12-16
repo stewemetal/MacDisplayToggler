@@ -24,8 +24,10 @@ Version 0.3.0, the first with the app, has been in use on the same Mac since
 then, and the app's switch turns the test monitor off and back on. `dispctl` 0.3.0 has
 run live only with commands that change nothing (`list`, `status` and
 `--dry-run`), including on a display the app had turned off. The tests above
-have not been recorded for 0.3.0. `forget`, new in 0.4.0, has run live only as a
-dry run, where it refused a display that was connected and off.
+have not been recorded for 0.3.0. `forget`, new in 0.4.0, has run live from the
+command line: it refused the test monitor while that was connected and off, and it
+dropped a test record saved under an unused output and left the other record
+alone. The app's Forget… button has not run yet.
 
 ## Build and test
 
@@ -88,7 +90,7 @@ app then leaves those displays off when it quits.
 | `dispctl off [target] --revert-after <s>` | Disables the target, then re-enables it `s` seconds after it went off (1 to 3600). Ctrl-C, closing the terminal or `kill` (SIGTERM) re-enables it early, right after the disable step if it comes during it; one that arrives before the disable request goes out cancels it instead. Use this for first tries on a new setup. |
 | `dispctl on [target]` | Re-enables the target and puts back the arrangement and resolution saved by `off` where macOS did not. Since macOS makes the display at the arrangement's origin the main one, that includes the main display. `--no-restore` skips the restore. |
 | `dispctl toggle [target]` | `off` if the target is on, `on` if it is off. |
-| `dispctl forget [target]` | Drops the saved record of a display that is gone for good, so `on`, `list` and the app stop looking for it. A display ID also finds the record `list` shows on that display's row. Refuses while a connected display that is off may be the one the record is for; `on` turns that display back on and clears the record. |
+| `dispctl forget [target]` | Drops the saved record of a display that is gone for good, and the arrangement saved with it. `list` stops showing it, and if Display Toggler turned it off, the app's quit stops trying to turn it on. A default display set with `set-default` stays set. A display ID also finds the record `list` shows on that display's row. Refuses while a connected display that is off may be the one the record is for, and, unless the record's monitor is on, when SkyLight's display list is unavailable. Turn that display on with `on id:<ID>`, then run `forget` again if `list` still shows the record. |
 | `dispctl set-default <target>` | Chooses the display used when a command gets no target. |
 
 `off`, `on`, `toggle` and `forget` accept `--dry-run`, which runs every check and prints

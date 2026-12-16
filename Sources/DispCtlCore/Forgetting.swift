@@ -7,6 +7,10 @@ import Foundation
 /// record `list` shows on that display's row.
 package func recordToForget(_ query: TargetQuery, state: StateFile, config: ConfigFile,
                             snapshot: Snapshot) throws -> DisabledRecord {
+    func records(at id: CGDirectDisplayID) -> [DisabledRecord] {
+        let placed = placeRecords(state, in: snapshot).byDisplay[id]
+        return state.disabled.filter { $0.displayID == id || $0 == placed }
+    }
     let found: [DisabledRecord]
     let what: String
     switch query {
@@ -20,9 +24,11 @@ package func recordToForget(_ query: TargetQuery, state: StateFile, config: Conf
         } else {
             throw ToolError("no default display is set; pass a target from `dispctl list`.", code: ExitCode.usage)
         }
-    case .id(let id), .display(let id, _):
-        let placed = placeRecords(state, in: snapshot).byDisplay[id]
-        found = state.disabled.filter { $0.displayID == id || $0 == placed }
+    case .id(let id):
+        found = records(at: id)
+        what = "ID \(id)"
+    case .display(let id, let expected):
+        found = records(at: id).filter { !expected.isUsable || expected.matches($0) }
         what = "ID \(id)"
     case .uuid(let uuid):
         found = state.disabled.filter { $0.uuid?.caseInsensitiveCompare(uuid) == .orderedSame }
@@ -40,29 +46,48 @@ package func recordToForget(_ query: TargetQuery, state: StateFile, config: Conf
     }
     guard found.count == 1 else {
         let list = found.map { "\($0.name ?? "?") saved as ID \($0.displayID)" }.joined(separator: ", ")
-        throw ToolError("\(what) matches more than one record: \(list). Pass a UUID or saved display ID instead.",
-                        code: ExitCode.usage)
+        throw ToolError("\(what) matches more than one record: \(list). Pass a target that matches only one, "
+                            + "such as its UUID or name.", code: ExitCode.usage)
     }
     return record
 }
 
 /// Refuses when a connected display that is off may be the one the record is
 /// for: without the record nothing would restore its arrangement, and the app
-/// would no longer turn it back on at quit. `dispctl on` brings it back and
-/// clears the record itself.
+/// would no longer turn it back on at quit.
 package func checkForgettable(_ record: DisabledRecord, in snapshot: Snapshot) throws {
+    // The record's monitor is on, so no display that is off can be it.
+    if let uuid = record.uuid,
+       snapshot.active.contains(where: { $0.uuid?.caseInsensitiveCompare(uuid) == .orderedSame }) {
+        return
+    }
+    // Without SkyLight's list, a display that is off can be missing from the snapshot.
+    guard snapshot.skyLightListAvailable else {
+        throw ToolError("cannot tell whether the monitor is connected and off: SLSGetDisplayList is unavailable.",
+                        code: ExitCode.refused)
+    }
     let connectedOff = snapshot.displays.first { display in
         guard !display.isBuiltin, !display.isPlaceholder, !display.isActive else { return false }
-        return record.identity.isUsable ? record.identity.accepts(display) : display.id == record.displayID
+        if record.identity.accepts(display) { return true }
+        // An entry under the saved ID that cannot be told apart from the record's monitor may be it.
+        return display.id == record.displayID && !canTellApart(display, from: record)
     }
     guard let display = connectedOff else { return }
     throw ToolError(
         "\(display.name ?? record.name ?? "display \(display.id)") (ID \(display.id)) is connected and off, and "
-            + "the record may be for it. Run `dispctl on id:\(display.id)` to turn it back on, which also "
-            + "clears the record.", code: ExitCode.refused)
+            + "the record may be for it. Turn it on with `dispctl on id:\(display.id)`, then run `forget` again "
+            + "if `dispctl list` still shows the record.", code: ExitCode.refused)
 }
 
-private func dropRecord(_ record: DisabledRecord, snapshot: Snapshot, dryRun: Bool, report: Reporter) throws {
+/// True when both sides carry something to compare: UUIDs, or vendor and
+/// model numbers. A display that is off may report neither.
+private func canTellApart(_ display: Display, from record: DisabledRecord) -> Bool {
+    let bothHaveUUIDs = record.uuid != nil && display.uuid != nil
+    let bothHaveNumbers = (record.vendor != 0 || record.model != 0) && (display.vendor != 0 || display.model != 0)
+    return bothHaveUUIDs || bothHaveNumbers
+}
+
+func dropRecord(_ record: DisabledRecord, snapshot: Snapshot, dryRun: Bool, report: Reporter) throws {
     try checkForgettable(record, in: snapshot)
     let by = record.origin == .app ? "Display Toggler" : "dispctl"
     let what = "\(record.name ?? "the display") (saved as ID \(record.displayID), turned off by \(by))"
@@ -70,15 +95,15 @@ private func dropRecord(_ record: DisabledRecord, snapshot: Snapshot, dryRun: Bo
         report.info("Dry run: would forget the record for \(what).")
         return
     }
-    try Store.removeRecord(record)
+    try Store.removeExactRecord(record)
     report.info("Forgot the record for \(what).")
     if snapshot.display(record.displayID)?.isPlaceholder == true {
-        report.info("If it is still connected and dark, `dispctl on id:\(record.displayID)` turns it on.")
+        report.info("If it is still connected and dark, try `dispctl on id:\(record.displayID)`.")
     }
 }
 
 /// `dispctl forget`: drops the saved record of a display that is gone for
-/// good, so `on`, `list` and the app's quit stop looking for it.
+/// good, and the arrangement saved with it.
 package func forget(_ query: TargetQuery, dryRun: Bool, report: Reporter) throws {
     try Store.withLock {
         let state = try Store.loadState()
@@ -89,11 +114,15 @@ package func forget(_ query: TargetQuery, dryRun: Bool, report: Reporter) throws
 }
 
 /// The app's Forget: drops the record its row showed. A record that has
-/// changed or gone since the list was loaded is left alone.
+/// changed or gone since the list was loaded is left alone, with an error so
+/// the menu says why nothing happened.
 package func forgetRecord(_ record: DisabledRecord, report: Reporter) throws {
     try Store.withLock {
         let state = try Store.loadState()
-        guard state.disabled.contains(record) else { return }
+        guard state.disabled.contains(record) else {
+            throw ToolError("the saved record changed or was removed after the list was loaded, so nothing was "
+                                + "forgotten.", code: ExitCode.refused)
+        }
         let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
         try dropRecord(record, snapshot: snapshot, dryRun: false, report: report)
     }

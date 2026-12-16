@@ -88,8 +88,8 @@ struct MenuContentView: View {
 
 struct DisplayRow: View {
     let display: ExternalDisplay
-    /// The state a change in progress is going to, or nil when none is running.
-    let pending: Bool?
+    /// The change in progress, or nil when none is running.
+    let pending: PendingChange?
     /// True while the app is quitting and takes no more changes.
     let isLocked: Bool
     /// Set for a display that is not detected and has a record to drop.
@@ -124,7 +124,7 @@ struct DisplayRow: View {
                         .buttonStyle(.link)
                         .controlSize(.small)
                         .disabled(isLocked)
-                        .help("Stop looking for this display, for a monitor that is unplugged for good.")
+                        .help("Drop the saved record of this display, for a monitor that is unplugged for good.")
                 }
                 Toggle(display.name, isOn: Binding(get: { display.isOn }, set: setOn))
                     .toggleStyle(.switch)
@@ -141,7 +141,12 @@ struct DisplayRow: View {
     }
 
     private var detail: String {
-        if let pending { return pending ? "Turning on…" : "Turning off…" }
+        switch pending {
+        case .turningOn: return "Turning on…"
+        case .turningOff: return "Turning off…"
+        case .forgetting: return "Forgetting…"
+        case nil: break
+        }
         if display.isOn {
             var parts = ["\(Int(display.size.width)) × \(Int(display.size.height))"]
             if display.isMain { parts.append("main display") }
@@ -164,13 +169,15 @@ struct DisplayRow: View {
 func confirmForget(_ display: ExternalDisplay) -> Bool {
     let alert = NSAlert()
     alert.messageText = "Forget \(display.name)?"
-    alert.informativeText = "Display Toggler and dispctl stop looking for it, and quitting no longer tries to "
-        + "turn it back on. Use this for a monitor that is unplugged for good.\n\n"
-        + "If it is still connected and dark, run `dispctl on id:\(display.displayID)` in Terminal to turn it on."
-    alert.addButton(withTitle: "Forget")
+    let quit = display.record?.origin == .app ? ", and quitting Display Toggler no longer tries to turn it on" : ""
+    alert.informativeText = "This drops its saved record, with the arrangement saved when it was turned off\(quit). "
+        + "Use this for a monitor that is unplugged for good.\n\n"
+        + "If it is still connected and dark, try `dispctl on id:\(display.displayID)` in Terminal."
+    // Return cancels: the first button is the default one.
     alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Forget")
     NSApp.activate()
-    return alert.runModal() == .alertFirstButtonReturn
+    return alert.runModal() == .alertSecondButtonReturn
 }
 
 struct ProblemBanner: View {

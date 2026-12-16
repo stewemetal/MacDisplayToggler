@@ -292,11 +292,22 @@ package func disable(_ query: TargetQuery, origin: Origin, dryRun: Bool, report:
     }
 }
 
+/// The IDs a snapshot for `query` must include: every saved ID, and an ID the
+/// user names even with no record under it (as after `forget`), for when
+/// SkyLight's list is unavailable.
+package func idsToLookUp(for query: TargetQuery, state: StateFile) -> [CGDirectDisplayID] {
+    let saved = state.disabled.map(\.displayID)
+    switch query {
+    case .id(let id), .display(let id, _): return saved + [id]
+    default: return saved
+    }
+}
+
 /// `dispctl on`: finds the target and turns it on, all under the lock.
 package func enable(_ query: TargetQuery, restore: Bool, dryRun: Bool, report: Reporter) throws {
     try Store.withLock {
         let state = try Store.loadState()
-        let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
+        let snapshot = try Snapshot.take(including: idsToLookUp(for: query, state: state))
         let target = try resolve(query, snapshot: snapshot, state: state, config: try Store.loadConfig(),
                                  allowUnidentifiedID: true)
         try turnOn(target, restore: restore, dryRun: dryRun, report: report)

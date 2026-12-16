@@ -125,8 +125,12 @@ package struct ConfigFile: Codable, Sendable {
 }
 
 package enum Store {
+    /// Set by tests, so they read and write files of their own.
+    @TaskLocal static var testDirectory: URL?
+
     package static var directory: URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        if let testDirectory { return testDirectory }
+        return FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "Library/Application Support/dispctl", directoryHint: .isDirectory)
     }
     package static var stateURL: URL { directory.appending(path: "state.json") }
@@ -179,6 +183,14 @@ package enum Store {
     static func removeRecord(_ record: DisabledRecord) throws {
         var state = try loadState()
         state.disabled.removeAll(where: record.isSameDisplay)
+        try saveState(state)
+    }
+
+    /// Removes this record and no other, for `forget`: a state file edited by
+    /// hand can hold two records that `removeRecord` would take as one display.
+    static func removeExactRecord(_ record: DisabledRecord) throws {
+        var state = try loadState()
+        state.disabled.removeAll { $0 == record }
         try saveState(state)
     }
 

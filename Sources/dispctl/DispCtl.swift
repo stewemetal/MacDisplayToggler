@@ -249,7 +249,7 @@ func toggle(_ argv: [String]) throws {
     let dryRun = arguments.flags.contains("--dry-run")
     try Store.withLock {
         let state = try Store.loadState()
-        let snapshot = try Snapshot.take(including: state.disabled.map(\.displayID))
+        let snapshot = try Snapshot.take(including: idsToLookUp(for: query, state: state))
         let target = try resolve(query, snapshot: snapshot, state: state, config: try Store.loadConfig())
         if target.display?.isActive == true {
             if let record = try turnOff(target, snapshot: snapshot, dryRun: dryRun, origin: .cli, report: console) {

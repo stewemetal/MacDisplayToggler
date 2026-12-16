@@ -37,6 +37,11 @@ func message(for error: any Error) -> String {
     (error as? ToolError)?.message ?? error.localizedDescription
 }
 
+/// A change in progress on one row.
+enum PendingChange {
+    case turningOn, turningOff, forgetting
+}
+
 @MainActor
 @Observable
 final class DisplayModel {
@@ -44,8 +49,8 @@ final class DisplayModel {
     /// False until the first list has loaded, so the menu does not say there
     /// is no display before it knows.
     private(set) var hasLoaded = false
-    /// Displays with a change in progress, mapped to the state they are going to.
-    private(set) var pending: [ExternalDisplay.ID: Bool] = [:]
+    /// Displays with a change in progress, mapped to what the change does.
+    private(set) var pending: [ExternalDisplay.ID: PendingChange] = [:]
     /// Set once a quit has started; the switches take no more changes.
     private(set) var isQuitting = false
     /// The last failure, shown until the next change or until dismissed.
@@ -98,7 +103,7 @@ final class DisplayModel {
 
     func setDisplay(_ display: ExternalDisplay, on: Bool) {
         guard !isQuitting, pending[display.id] == nil, display.isOn != on else { return }
-        pending[display.id] = on
+        pending[display.id] = on ? .turningOn : .turningOff
         problem = nil
         let report = ReportLog()
         let query = display.query
@@ -139,6 +144,7 @@ final class DisplayModel {
     /// already started, like a switch flip.
     func forgetDisplay(_ display: ExternalDisplay) {
         guard !isQuitting, pending[display.id] == nil, let record = display.record else { return }
+        pending[display.id] = .forgetting
         problem = nil
         let report = ReportLog()
         let previous = latestChange
@@ -159,6 +165,7 @@ final class DisplayModel {
             }
             if let failure { problem = failure }
             lastChange = report.all
+            pending[display.id] = nil
         }
     }
 
