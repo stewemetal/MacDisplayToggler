@@ -24,7 +24,8 @@ Version 0.3.0, the first with the app, has been in use on the same Mac since
 then, and the app's switch turns the test monitor off and back on. `dispctl` 0.3.0 has
 run live only with commands that change nothing (`list`, `status` and
 `--dry-run`), including on a display the app had turned off. The tests above
-have not been recorded for 0.3.0.
+have not been recorded for 0.3.0. `forget`, new in 0.4.0, has run live only as a
+dry run, where it refused a display that was connected and off.
 
 ## Build and test
 
@@ -59,14 +60,17 @@ only as an empty output, is listed as "Not detected; it may be unplugged". That
 could be an unplugged monitor whose ID macOS keeps, or a monitor that reports
 nothing about itself while off; neither has been measured (the test monitor reports
 itself while off). The switch does what `dispctl off` and `dispctl on` do, with
-the same safety rules. It is greyed out for the only active display.
+the same safety rules. It is greyed out for the only active display. A display
+listed as not detected also has a Forget… button, which asks first and then does
+what `dispctl forget` does.
 
 When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
 stops taking changes, waits for any change in progress, and turns back on every
 display it turned off itself. Displays turned off with `dispctl` stay off, and
 so do displays whose ID macOS no longer knows (unplugged); plug one in and turn
 it on in the app or with `dispctl on`. A display listed as not detected is
-tried anyway, which can take ten seconds per display. If a display cannot be
+tried anyway, which can take ten seconds per display; forget one that is gone
+for good to stop that. If a display cannot be
 turned back on, the app says why and asks before quitting. A crash or `kill -9`
 skips all of this; use the recovery steps below.
 
@@ -84,9 +88,10 @@ app then leaves those displays off when it quits.
 | `dispctl off [target] --revert-after <s>` | Disables the target, then re-enables it `s` seconds after it went off (1 to 3600). Ctrl-C, closing the terminal or `kill` (SIGTERM) re-enables it early, right after the disable step if it comes during it; one that arrives before the disable request goes out cancels it instead. Use this for first tries on a new setup. |
 | `dispctl on [target]` | Re-enables the target and puts back the arrangement and resolution saved by `off` where macOS did not. Since macOS makes the display at the arrangement's origin the main one, that includes the main display. `--no-restore` skips the restore. |
 | `dispctl toggle [target]` | `off` if the target is on, `on` if it is off. |
+| `dispctl forget [target]` | Drops the saved record of a display that is gone for good, so `on`, `list` and the app stop looking for it. A display ID also finds the record `list` shows on that display's row. Refuses while a connected display that is off may be the one the record is for; `on` turns that display back on and clears the record. |
 | `dispctl set-default <target>` | Chooses the display used when a command gets no target. |
 
-`off`, `on` and `toggle` accept `--dry-run`, which runs every check and prints
+`off`, `on`, `toggle` and `forget` accept `--dry-run`, which runs every check and prints
 what would happen without changing a display or the saved state.
 
 A target can be a display ID (`4` or `id:4`), a UUID (`uuid:<UUID>` or the bare
@@ -98,7 +103,7 @@ never by display ID, because IDs can change across replug and restart. If the
 monitor's UUID changes, dispctl refuses to guess; run `set-default` again.
 
 Exit status: 0 done, 1 failed, 2 usage error, 3 refused for safety, 4 display
-not found. Every failure prints a message to standard error.
+or saved record not found. Every failure prints a message to standard error.
 
 ## Safety rules
 
@@ -147,9 +152,8 @@ monitor leave and come back and kept it off (tested on macOS 27.0.1).
   display is back and the arrangement is restored. If the restore fails, the
   record stays, marked pending, so a later `on` can retry. A record for a
   display that came back some other way (a restart) is cleared by the next `on`
-  without touching the arrangement. There is no command yet to drop the record
-  of a monitor that is gone for good; quit the app and delete its entry from
-  the file.
+  without touching the arrangement. `dispctl forget`, or Forget… in the app,
+  drops the record of a monitor that is gone for good.
 - `lock`: serialises everything that reads or changes displays or these files,
   across the CLI and the app, so neither shows the other's change half done.
 

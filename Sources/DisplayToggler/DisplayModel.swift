@@ -134,6 +134,34 @@ final class DisplayModel {
         }
     }
 
+    /// Drops the record of a display the user confirmed is gone for good, so
+    /// quitting stops trying to turn it back on. Runs after any change
+    /// already started, like a switch flip.
+    func forgetDisplay(_ display: ExternalDisplay) {
+        guard !isQuitting, pending[display.id] == nil, let record = display.record else { return }
+        problem = nil
+        let report = ReportLog()
+        let previous = latestChange
+        latestChange = Task {
+            await previous?.value
+            var failure: String?
+            do {
+                try await worker.run { try forgetRecord(record, report: report.reporter) }
+            } catch {
+                let text = message(for: error)
+                failure = text
+                log.error("Forgetting \(display.name, privacy: .public) failed: \(text, privacy: .public)")
+            }
+            if let reloaded = try? await worker.run(loadExternalDisplays) {
+                displays = reloaded
+            } else {
+                refresh()
+            }
+            if let failure { problem = failure }
+            lastChange = report.all
+        }
+    }
+
     /// Stops the switches taking changes. Called as the quit starts, before
     /// anything is awaited, so no change can slip in behind the restore.
     func beginQuit() {

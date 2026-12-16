@@ -1,3 +1,4 @@
+import AppKit
 import DispCtlCore
 import SwiftUI
 
@@ -21,7 +22,7 @@ struct MenuContentView: View {
                 VStack(spacing: 0) {
                     ForEach(model.displays) { display in
                         DisplayRow(display: display, pending: model.pending[display.id],
-                                   isLocked: model.isQuitting) { on in
+                                   isLocked: model.isQuitting, forget: forgetAction(for: display)) { on in
                             model.setDisplay(display, on: on)
                         }
                     }
@@ -75,6 +76,14 @@ struct MenuContentView: View {
         if model.hasLoaded { return "No external display is connected." }
         return model.problem == nil ? "Looking for displays…" : nil
     }
+
+    /// Only a display that is not detected, with a record to drop, can be forgotten.
+    private func forgetAction(for display: ExternalDisplay) -> (@MainActor () -> Void)? {
+        guard !display.isDetected, display.record != nil else { return nil }
+        return {
+            if confirmForget(display) { model.forgetDisplay(display) }
+        }
+    }
 }
 
 struct DisplayRow: View {
@@ -83,6 +92,8 @@ struct DisplayRow: View {
     let pending: Bool?
     /// True while the app is quitting and takes no more changes.
     let isLocked: Bool
+    /// Set for a display that is not detected and has a record to drop.
+    let forget: (@MainActor () -> Void)?
     let setOn: @MainActor @Sendable (Bool) -> Void
 
     var body: some View {
@@ -108,6 +119,13 @@ struct DisplayRow: View {
                 ProgressView()
                     .controlSize(.small)
             } else {
+                if let forget {
+                    Button("Forget…", action: forget)
+                        .buttonStyle(.link)
+                        .controlSize(.small)
+                        .disabled(isLocked)
+                        .help("Stop looking for this display, for a monitor that is unplugged for good.")
+                }
                 Toggle(display.name, isOn: Binding(get: { display.isOn }, set: setOn))
                     .toggleStyle(.switch)
                     .labelsHidden()
@@ -138,6 +156,21 @@ struct DisplayRow: View {
             : record.disabledAt.formatted(date: .abbreviated, time: .shortened)
         return "Off since \(when) · \(by)"
     }
+}
+
+/// Asks before dropping a record: if the monitor is in fact connected but
+/// reports nothing while off, its row disappears and only the CLI can find it.
+@MainActor
+func confirmForget(_ display: ExternalDisplay) -> Bool {
+    let alert = NSAlert()
+    alert.messageText = "Forget \(display.name)?"
+    alert.informativeText = "Display Toggler and dispctl stop looking for it, and quitting no longer tries to "
+        + "turn it back on. Use this for a monitor that is unplugged for good.\n\n"
+        + "If it is still connected and dark, run `dispctl on id:\(display.displayID)` in Terminal to turn it on."
+    alert.addButton(withTitle: "Forget")
+    alert.addButton(withTitle: "Cancel")
+    NSApp.activate()
+    return alert.runModal() == .alertFirstButtonReturn
 }
 
 struct ProblemBanner: View {

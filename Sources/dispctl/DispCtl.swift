@@ -261,6 +261,11 @@ func toggle(_ argv: [String]) throws {
     }
 }
 
+func forgetCommand(_ argv: [String]) throws {
+    let arguments = try Arguments(argv, flags: ["--dry-run"])
+    try forget(arguments.target(), dryRun: arguments.flags.contains("--dry-run"), report: console)
+}
+
 func setDefault(_ argv: [String]) throws {
     let arguments = try Arguments(argv)
     guard arguments.positional.count == 1 else {
@@ -297,6 +302,8 @@ let usage = """
                                       Re-enable the display and restore the saved arrangement.
       dispctl toggle [target] [--dry-run]
                                       Turn the display off if it is on, on if it is off.
+      dispctl forget [target] [--dry-run]
+                                      Drop the saved record of a display that is gone for good.
       dispctl set-default <target>    Use <target> when a command gets no target.
 
     Targets:
@@ -307,7 +314,7 @@ let usage = """
       4321:8765[:0]    vendor:model[:serial], as list prints them
       name:<text>       part of the display name, any case; bare text also works
 
-    Exit status: 0 done, 1 failed, 2 usage error, 3 refused for safety, 4 display not found.
+    Exit status: 0 done, 1 failed, 2 usage error, 3 refused for safety, 4 display or saved record not found.
     """
 
 @main
@@ -327,6 +334,7 @@ struct DispCtl {
             case "off": try off(rest)
             case "on": try on(rest)
             case "toggle": try toggle(rest)
+            case "forget": try forgetCommand(rest)
             case "set-default": try setDefault(rest)
             case "help": print(usage)
             case "version", "--version": print("dispctl \(version)")
