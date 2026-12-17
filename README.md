@@ -74,6 +74,10 @@ listed as not detected also has a Forget… button, which asks first and then do
 what `dispctl forget` does. The alert's Copy Command button copies the
 `dispctl on` command to try instead, for a monitor that is still connected.
 
+The list follows changes that `dispctl` or a hand edit makes to `state.json`,
+whether the file is replaced or written in place: the app watches the file and
+its folder through kqueue, without polling, and reloads 200 ms after a change.
+
 When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
 stops taking changes, waits for any change in progress, and turns back on every
 display it turned off itself. Displays turned off with `dispctl` stay off, and

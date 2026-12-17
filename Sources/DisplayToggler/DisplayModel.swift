@@ -53,8 +53,9 @@ final class DisplayModel {
     private(set) var pending: [ExternalDisplay.ID: PendingChange] = [:]
     /// Set once a quit has started; the switches take no more changes.
     private(set) var isQuitting = false
-    /// The last failure, shown until the next change or until dismissed.
-    var problem: String?
+    /// The last failure, shown until the next change or until dismissed; a
+    /// failed refresh's error also goes once a refresh succeeds.
+    private(set) var problem: String?
     /// What the core reported during the last change.
     private(set) var lastChange: [String] = []
 
@@ -67,7 +68,15 @@ final class DisplayModel {
     @ObservationIgnored private var isRefreshing = false
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private var stateWatcher: (any DispatchSourceFileSystemObject)?
+    /// The CLI, or a hand edit, changes the state file without the app's
+    /// help; watching it keeps the list current when no display event
+    /// follows, such as when `dispctl on` clears an out-of-date record.
+    @ObservationIgnored private var stateWatcher: StateWatcher?
+    @ObservationIgnored private var stateReload: Task<Void, Never>?
+    /// True while the banner shows a failed refresh's error, which the next
+    /// successful refresh clears, as after a broken state file is fixed.
+    /// Set only through `setProblem(_:fromRefresh:)`.
+    @ObservationIgnored private var problemIsFromRefresh = false
     @ObservationIgnored private let log = Logger(subsystem: "local.dispctl.DisplayToggler", category: "displays")
 
     func start() {
@@ -76,7 +85,9 @@ final class DisplayModel {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
-        watchStateFiles()
+        stateWatcher = StateWatcher(notify: .main) { [weak self] in
+            MainActor.assumeIsolated { self?.stateFileChanged() }
+        }
         refresh()
     }
 
@@ -93,8 +104,9 @@ final class DisplayModel {
                 do {
                     displays = try await worker.run(loadExternalDisplays)
                     hasLoaded = true
+                    if problemIsFromRefresh { setProblem(nil) }
                 } catch {
-                    problem = message(for: error)
+                    setProblem(message(for: error), fromRefresh: true)
                 }
             } while refreshAgain
             isRefreshing = false
@@ -104,7 +116,7 @@ final class DisplayModel {
     func setDisplay(_ display: ExternalDisplay, on: Bool) {
         guard !isQuitting, pending[display.id] == nil, display.isOn != on else { return }
         pending[display.id] = on ? .turningOn : .turningOff
-        problem = nil
+        setProblem(nil)
         let report = ReportLog()
         let query = display.query
         let previous = latestChange
@@ -133,7 +145,7 @@ final class DisplayModel {
             } else {
                 refresh()
             }
-            if let failure { problem = failure }
+            if let failure { setProblem(failure) }
             lastChange = report.all
             pending[display.id] = nil
         }
@@ -145,7 +157,7 @@ final class DisplayModel {
     func forgetDisplay(_ display: ExternalDisplay) {
         guard !isQuitting, pending[display.id] == nil, let record = display.record else { return }
         pending[display.id] = .forgetting
-        problem = nil
+        setProblem(nil)
         let report = ReportLog()
         let previous = latestChange
         latestChange = Task {
@@ -163,7 +175,7 @@ final class DisplayModel {
             } else {
                 refresh()
             }
-            if let failure { problem = failure }
+            if let failure { setProblem(failure) }
             lastChange = report.all
             pending[display.id] = nil
         }
@@ -196,7 +208,7 @@ final class DisplayModel {
     /// Hides the problem banner; before the first list has loaded, also tries
     /// loading again, so the menu is not left waiting on nothing.
     func dismissProblem() {
-        problem = nil
+        setProblem(nil)
         if !hasLoaded { refresh() }
     }
 
@@ -206,20 +218,23 @@ final class DisplayModel {
         refresh()
     }
 
-    /// The CLI changes the state file without the app's help; watching its
-    /// folder keeps the list current when no display event follows, such as
-    /// when `dispctl on` clears an out-of-date record.
-    private func watchStateFiles() {
-        try? FileManager.default.createDirectory(at: Store.directory, withIntermediateDirectories: true)
-        let descriptor = open(Store.directory.path, O_EVTONLY)
-        guard descriptor >= 0 else { return }
-        let source = DispatchSource.makeFileSystemObjectSource(
-            fileDescriptor: descriptor, eventMask: .write, queue: .main)
-        source.setEventHandler { [weak self] in
-            MainActor.assumeIsolated { self?.refresh() }
+    /// Sets the banner; nil hides it.
+    private func setProblem(_ text: String?, fromRefresh: Bool = false) {
+        problem = text
+        problemIsFromRefresh = fromRefresh && text != nil
+    }
+
+    /// Reloads 200 ms after the first change of a burst, so the usual save
+    /// that truncates and then writes is read once it is done, and a stream
+    /// of changes cannot hold the reload off. A change after the reload
+    /// starts schedules another. A read between the steps of a slower edit
+    /// can fail and show a banner, which the next successful refresh clears.
+    private func stateFileChanged() {
+        guard stateReload == nil else { return }
+        stateReload = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            self?.stateReload = nil
+            self?.refresh()
         }
-        source.setCancelHandler { close(descriptor) }
-        source.resume()
-        stateWatcher = source
     }
 }
