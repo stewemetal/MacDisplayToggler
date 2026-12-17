@@ -13,23 +13,28 @@ display turned off in one can be turned back on in the other.
 ## Status
 
 Built on an Apple silicon Mac with macOS 27.0.1 and Swift 6.4 (Command Line
-Tools). On 2026-11-15, `dispctl` 0.2.0 was tested live there with an external monitor on a Thunderbolt dock. `off --revert-after 15` (twice) and
-plain `off` turned the display dark, and the timer or `on` brought it back with
-the arrangement and main display as before. While it was off, it stayed off
-through sleep and wake and through replugging the dock cable and the monitor
-cable, until `on` ran; charging, the dock's Ethernet and its USB devices stayed
-up throughout.
+Tools). On 2026-11-15, `dispctl` 0.2.0 was tested live there with an external
+monitor on a Thunderbolt dock. `off --revert-after 15` (twice) and plain `off`
+turned the display dark, and the timer or `on` brought it back with the
+arrangement and main display as before. While it was off, it stayed off through
+sleep and wake and through replugging the dock cable and the monitor cable,
+until `on` ran; charging, the dock's Ethernet and its USB devices stayed up
+throughout. The sleep, wake and replug tests have not been repeated since.
 
 Version 0.3.0, the first with the app, has been in use on the same Mac since
-then, and the app's switch turns the test monitor off and back on. `dispctl` 0.3.0 has
-run live only with commands that change nothing (`list`, `status` and
-`--dry-run`), including on a display the app had turned off. The tests above
-have not been recorded for 0.3.0. `forget`, new in 0.4.0, has run live from the
-command line: it refused the test monitor while that was connected and off, and it
-dropped a test record saved under an unused output and left the other record
-alone. The app's Forget… button has run live on a test record. In 0.4.0,
-Return in its alert reached no button; in 0.4.1, Return forgets, Escape cancels,
-and Copy Command copies the `dispctl on` command.
+then, and the app's switch turns the test monitor off and back on. On
+2026-12-17, with 0.4.0, `off --revert-after 15` brought the monitor back with
+its resolution, arrangement and main display as before, while charging and the
+dock's USB devices stayed up. Quitting the app while it had the monitor off
+turned the monitor back on and quit in under 2 s, also when a second quit
+request was sent during the restore.
+
+`forget`, new in 0.4.0, has run live from the command line: it refused the test
+monitor while that was connected and off, and it dropped a test record saved
+under an unused output and left the other record alone. The app's Forget…
+button has run live on a test record. In 0.4.0, Return in its alert reached no
+button; in 0.4.1, Return forgets, Escape cancels, and Copy Command copies the
+`dispctl on` command.
 
 ## Build and test
 
