@@ -41,11 +41,30 @@ In 0.4.2 the app follows `state.json` when it is written in place: on
 and writing the old contents back removed it. The fix for identical monitors
 in `on` has not run live, as only one external monitor was at hand.
 
+## Install
+
+Each [release](https://github.com/stewemetal/MacDisplayToggler/releases) has a
+package, `DisplayToggler-<version>.pkg`, that installs Display Toggler in
+`/Applications` and `dispctl` in `/usr/local/bin`. It is signed ad hoc and not
+notarized, so macOS blocks it the first time you open it: in System Settings ›
+Privacy & Security, click Open Anyway, then open it again. The `.sha256` file
+beside it checks the download with `shasum -a 256 -c`.
+
+To update, quit Display Toggler, which turns back on the displays it turned
+off, then install the new package and open the app. To remove it, turn your
+displays back on and run:
+
+```sh
+sudo rm -rf /Applications/DisplayToggler.app /usr/local/bin/dispctl
+sudo pkgutil --forget local.dispctl.pkg
+```
+
 ## Build and test
 
 ```sh
 ./build.sh          # writes build/dispctl and build/DisplayToggler.app
 ./test.sh           # runs the unit tests
+./package.sh        # runs build.sh, then writes build/DisplayToggler-<version>.pkg
 ```
 
 The repo is a Swift package; `build.sh` and `test.sh` wrap `swift build` and
@@ -60,6 +79,13 @@ needs:
 `build.sh` signs the app ad hoc, which is enough to run it on this Mac. To
 install, copy `build/DisplayToggler.app` to `/Applications` and `build/dispctl`
 to a directory on your `PATH`, such as `~/.local/bin`, both from the same build.
+
+GitHub Actions runs `test.sh` and `package.sh` on every pull request
+(`.github/workflows/test.yml`), on macOS 27 with Xcode 27.2. Pushing a tag such
+as `v0.4.3` runs `.github/workflows/release.yml`, which does the same and
+publishes a release with the package; the tag must match the version in
+`Sources/DispCtlCore/Errors.swift`, and its message becomes the release notes.
+To release a tag that already exists, run that workflow by hand with the tag.
 
 ## Display Toggler (menu bar app)
 
