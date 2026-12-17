@@ -36,6 +36,11 @@ button has run live on a test record. In 0.4.0, Return in its alert reached no
 button; in 0.4.1, Return forgets, Escape cancels, and Copy Command copies the
 `dispctl on` command.
 
+In 0.4.2 the app follows `state.json` when it is written in place: on
+2026-12-17 a test record written into the file that way appeared in the menu,
+and writing the old contents back removed it. The fix for identical monitors
+in `on` has not run live, as only one external monitor was at hand.
+
 ## Build and test
 
 ```sh
