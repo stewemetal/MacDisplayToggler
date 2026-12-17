@@ -174,8 +174,9 @@ func confirmForget(_ display: ExternalDisplay) -> Bool {
     alert.informativeText = "This drops its saved record, with the arrangement saved when it was turned off\(quit). "
         + "Use this for a monitor that is unplugged for good.\n\n"
         + "If it is still connected and dark, try `\(command)` in Terminal."
-    // NSAlert gives the first button Return and any button titled Cancel Escape,
-    // so Cancel must not come first: its Escape would leave Return on no button.
+    // NSAlert binds Return to the first button and Escape to any button titled "Cancel".
+    // A Cancel added first gets Escape instead of Return, which leaves Return on no
+    // button (seen on macOS 27.0.1), so Forget comes first.
     alert.addButton(withTitle: "Forget")
     alert.addButton(withTitle: "Cancel")
     alert.addButton(withTitle: "Copy Command")
