@@ -210,25 +210,35 @@ package func finishRestore(_ record: DisabledRecord, display: Display, restore: 
     try Store.removeRecord(record)
 }
 
-/// Waits for the target to show up as active. When the target has an identity,
-/// exactly one active display must match it; an unrelated display that reuses
-/// the ID does not count.
-func waitForActive(_ target: Target, enabledID id: CGDirectDisplayID, timeout: TimeInterval) -> Display? {
+/// The display that enabling `id` turned on, or nil while that is not clear.
+/// With a usable identity, the candidates are the identity's candidates
+/// (`Identity.candidates`) among the active displays not in `activeBefore`,
+/// since an identical monitor that was already on, reporting no UUID or the
+/// same one, matches the identity too. The enabled ID breaks a tie; a tie it does not break
+/// gives nil. Without a usable identity, only the enabled ID counts.
+func enabledDisplay(_ target: Target, enabledID id: CGDirectDisplayID, activeBefore: Set<CGDirectDisplayID>,
+                    active: [Display]) -> Display? {
+    guard let identity = target.identity, identity.isUsable else { return active.first { $0.id == id } }
+    var matches = identity.candidates(in: active.filter { !activeBefore.contains($0.id) })
+    if matches.count > 1 { matches = matches.filter { $0.id == id } }
+    return matches.count == 1 ? matches[0] : nil
+}
+
+func waitForActive(_ target: Target, enabledID id: CGDirectDisplayID, activeBefore: Set<CGDirectDisplayID>,
+                   timeout: TimeInterval) -> Display? {
     var found: Display?
     waitUntil(timeout: timeout) {
         guard let now = try? Snapshot.take() else { return false }
-        if let identity = target.identity, identity.isUsable {
-            let matches = identity.candidates(in: now.active)
-            found = matches.count == 1 ? matches[0] : nil
-        } else {
-            found = now.active.first { $0.id == id }
-        }
+        found = enabledDisplay(target, enabledID: id, activeBefore: activeBefore, active: now.active)
         return found != nil
     }
     return found
 }
 
-package func turnOn(_ target: Target, restore: Bool, dryRun: Bool, report: Reporter) throws {
+/// `snapshot` is the one the target was found in. A display active now that
+/// was not active in it counts as new, which includes the target if it came on
+/// under a new ID in the meantime.
+package func turnOn(_ target: Target, snapshot: Snapshot, restore: Bool, dryRun: Bool, report: Reporter) throws {
     if target.display?.isBuiltin == true {
         throw ToolError("dispctl does not change the built-in display.", code: ExitCode.refused)
     }
@@ -257,12 +267,13 @@ package func turnOn(_ target: Target, restore: Bool, dryRun: Bool, report: Repor
         report.info("Dry run: would enable \(target.name) (ID \(id)) with \(api.symbol).")
         return
     }
+    let activeBefore = Set(snapshot.active.map(\.id))
     do {
         try setEnabled(id, true)
     } catch {
         throw ToolError("could not enable \(target.name): \(error.message)")
     }
-    guard let enabled = waitForActive(target, enabledID: id, timeout: 10) else {
+    guard let enabled = waitForActive(target, enabledID: id, activeBefore: activeBefore, timeout: 10) else {
         // Replugging the cable does not help here: macOS keeps a disabled
         // display off across a replug (measured on macOS 27.0.1).
         throw ToolError(
@@ -310,7 +321,7 @@ package func enable(_ query: TargetQuery, restore: Bool, dryRun: Bool, report: R
         let snapshot = try Snapshot.take(including: idsToLookUp(for: query, state: state))
         let target = try resolve(query, snapshot: snapshot, state: state, config: try Store.loadConfig(),
                                  allowUnidentifiedID: true)
-        try turnOn(target, restore: restore, dryRun: dryRun, report: report)
+        try turnOn(target, snapshot: snapshot, restore: restore, dryRun: dryRun, report: report)
     }
 }
 

@@ -189,6 +189,9 @@ private `SLSGetDisplayList`, and still reported its vendor:model:serial, but
 macOS reported no UUID for it. To find a disabled display again, `on` matches
 its UUID, then vendor:model:serial on displays that report no UUID, then the
 display ID saved in `state.json`.
+Once it has asked for the display to come back, `on` waits for it among the
+displays that were not active before, so an identical monitor that was already
+on is not taken for it.
 
 Display names come from CoreDisplay's private
 `CoreDisplay_DisplayCreateInfoDictionary`, in the user's preferred language;

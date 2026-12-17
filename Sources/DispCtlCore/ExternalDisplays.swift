@@ -145,7 +145,7 @@ private func restoreNextDisplayTurnedOffByApp(handled: inout Set<String>,
             target = Target(display: saved, record: record)
         }
         do {
-            try turnOn(target, restore: true, dryRun: false, report: report)
+            try turnOn(target, snapshot: snapshot, restore: true, dryRun: false, report: report)
         } catch where display.isPlaceholder && !isActiveNow(record) {
             throw ToolError("it was not detected and may be unplugged; "
                                 + ((error as? ToolError)?.message ?? "\(error)"))

@@ -143,3 +143,55 @@ import Testing
         } throws: { ($0 as? ToolError)?.code == ExitCode.usage }
     }
 }
+
+@Suite struct EnabledDisplayTests {
+    /// Identical monitors: A (9004) stays on while B (9005) is turned on. Both
+    /// report the same hardware numbers and, here, no UUID.
+    func twin(_ id: CGDirectDisplayID, uuid: String? = nil, active: Bool = true) -> Display {
+        display(id, uuid: uuid, vendor: 4321, model: 8765, active: active, name: "WIDE34MON")
+    }
+
+    func found(_ target: Target, enabled id: CGDirectDisplayID = 9005, before: Set<CGDirectDisplayID>,
+               _ active: Display...) -> CGDirectDisplayID? {
+        enabledDisplay(target, enabledID: id, activeBefore: before, active: active)?.id
+    }
+
+    @Test func theTwinThatWasAlreadyOnDoesNotCount() {
+        let target = Target(display: twin(9005, active: false), record: record(for: twin(9005, active: false)))
+        #expect(found(target, before: [9001, 9004], builtin(), twin(9004)) == nil)
+        #expect(found(target, before: [9001, 9004], builtin(), twin(9004), twin(9005)) == 9005)
+    }
+
+    /// Only the wait: when the off twin reports no UUID, `locate` resolves
+    /// the target to the twin that is on (an exact UUID match wins), so `on`
+    /// does not get this far.
+    @Test func twinsWithTheSameUUIDAreToldApartTheSameWay() {
+        let target = Target(display: twin(9005, active: false), record: record(for: twin(9005, uuid: monitorUUID)))
+        #expect(found(target, before: [9001, 9004], builtin(), twin(9004, uuid: monitorUUID)) == nil)
+        #expect(found(target, before: [9001, 9004], builtin(), twin(9004, uuid: monitorUUID),
+                      twin(9005, uuid: monitorUUID)) == 9005)
+    }
+
+    @Test func aTwinThatComesBackUnderANewIDIsFound() {
+        let target = Target(display: twin(9005, active: false), record: record(for: twin(9005, active: false)))
+        #expect(found(target, before: [9001, 9004], builtin(), twin(9004), twin(9007)) == 9007)
+    }
+
+    @Test func theEnabledIDBreaksATieBetweenNewTwins() {
+        let target = Target(display: twin(9005, active: false), record: record(for: twin(9005, active: false)))
+        #expect(found(target, before: [9001], builtin(), twin(9005), twin(9007)) == 9005)
+        #expect(found(target, before: [9001], builtin(), twin(9006), twin(9007)) == nil)
+    }
+
+    @Test func anUnrelatedDisplayUnderTheEnabledIDDoesNotCount() {
+        let target = Target(display: monitor(on: false), record: record(for: monitor()))
+        let other = display(9004, uuid: "00000000-0000-0000-0000-000000000004", vendor: 1, model: 2)
+        #expect(found(target, enabled: 9004, before: [9001], builtin(), other) == nil)
+        #expect(found(target, enabled: 9004, before: [9001], builtin(), monitor()) == 9004)
+    }
+
+    @Test func withoutAnIdentityTheEnabledIDDecides() {
+        let target = Target(display: placeholder(9006), record: nil)
+        #expect(found(target, enabled: 9006, before: [9001], builtin(), display(9006)) == 9006)
+    }
+}

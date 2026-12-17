@@ -233,7 +233,7 @@ func off(_ argv: [String]) throws {
             try finishRestore(current, display: display, restore: true, report: console)
             return
         }
-        try turnOn(target, restore: true, dryRun: false, report: console)
+        try turnOn(target, snapshot: snapshot, restore: true, dryRun: false, report: console)
     }
 }
 
@@ -256,7 +256,7 @@ func toggle(_ argv: [String]) throws {
                 reportDisabled(target, record, report: console)
             }
         } else {
-            try turnOn(target, restore: true, dryRun: dryRun, report: console)
+            try turnOn(target, snapshot: snapshot, restore: true, dryRun: dryRun, report: console)
         }
     }
 }
