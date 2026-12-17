@@ -208,3 +208,7 @@ For a display ID that no longer exists, CoreGraphics reports vendor and model
 0xFFFFFFFF, and `CGDisplayIsBuiltin` returns -1, which reads as true; such IDs
 are left out of the display list, and `on` reports the display as not
 connected.
+
+## License
+
+MIT; see `LICENSE`.
