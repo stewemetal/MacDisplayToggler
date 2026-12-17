@@ -167,17 +167,29 @@ struct DisplayRow: View {
 /// reports nothing while off, its row disappears and only the CLI can find it.
 @MainActor
 func confirmForget(_ display: ExternalDisplay) -> Bool {
+    let command = "dispctl on id:\(display.displayID)"
     let alert = NSAlert()
     alert.messageText = "Forget \(display.name)?"
     let quit = display.record?.origin == .app ? ", and quitting Display Toggler no longer tries to turn it on" : ""
     alert.informativeText = "This drops its saved record, with the arrangement saved when it was turned off\(quit). "
         + "Use this for a monitor that is unplugged for good.\n\n"
-        + "If it is still connected and dark, try `dispctl on id:\(display.displayID)` in Terminal."
-    // Return cancels: the first button is the default one.
-    alert.addButton(withTitle: "Cancel")
+        + "If it is still connected and dark, try `\(command)` in Terminal."
+    // NSAlert gives the first button Return and any button titled Cancel Escape,
+    // so Cancel must not come first: its Escape would leave Return on no button.
     alert.addButton(withTitle: "Forget")
+    alert.addButton(withTitle: "Cancel")
+    alert.addButton(withTitle: "Copy Command")
     NSApp.activate()
-    return alert.runModal() == .alertSecondButtonReturn
+    switch alert.runModal() {
+    case .alertFirstButtonReturn:
+        return true
+    case .alertThirdButtonReturn:
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(command, forType: .string)
+        return false
+    default:
+        return false
+    }
 }
 
 struct ProblemBanner: View {

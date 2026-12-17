@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-package let version = "0.4.0"
+package let version = "0.4.1"
 
 package enum ExitCode {
     package static let failure: Int32 = 1

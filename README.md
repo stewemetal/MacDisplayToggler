@@ -27,7 +27,9 @@ run live only with commands that change nothing (`list`, `status` and
 have not been recorded for 0.3.0. `forget`, new in 0.4.0, has run live from the
 command line: it refused the test monitor while that was connected and off, and it
 dropped a test record saved under an unused output and left the other record
-alone. The app's Forget… button has not run yet.
+alone. The app's Forget… button has run live on a test record. In 0.4.0,
+Return in its alert reached no button; in 0.4.1, Return forgets, Escape cancels,
+and Copy Command copies the `dispctl on` command.
 
 ## Build and test
 
@@ -64,7 +66,8 @@ nothing about itself while off; neither has been measured (the test monitor repo
 itself while off). The switch does what `dispctl off` and `dispctl on` do, with
 the same safety rules. It is greyed out for the only active display. A display
 listed as not detected also has a Forget… button, which asks first and then does
-what `dispctl forget` does.
+what `dispctl forget` does. The alert's Copy Command button copies the
+`dispctl on` command to try instead, for a monitor that is still connected.
 
 When the app quits (Quit, or ⌘Q while its menu is open, logout, or `kill`), it
 stops taking changes, waits for any change in progress, and turns back on every
