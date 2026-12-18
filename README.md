@@ -49,7 +49,8 @@ silicon and macOS 14 or later (the app has only run on macOS 27). It installs
 Display Toggler in `/Applications` and `dispctl` in `/usr/local/bin`. The
 package is unsigned and not notarized, and the app and `dispctl` in it are
 signed ad hoc, so macOS blocks the package the first time you open it: in
-System Settings › Privacy & Security, click Open Anyway and confirm. To check
+System Settings › Privacy & Security, click Open Anyway and confirm, then open
+the package again if Installer has not started. To check
 the download, run `shasum -a 256 -c DisplayToggler-<version>.pkg.sha256` in
 the folder that holds both files.
 
@@ -93,10 +94,11 @@ the runner, then installs the package there and checks that it changed no
 folder's mode or owner. Pushing an annotated tag (`git tag -a v0.4.4`) runs
 `.github/workflows/release.yml`, which does the same and publishes a release
 with the package. The tag must match the version in
-`Sources/DispCtlCore/Errors.swift`; its first line becomes the release title
-and the rest the notes. A tag that already has a release, even a draft left by
-a failed run, is refused: delete that release and run the workflow again by
-hand for the tag.
+`Sources/DispCtlCore/Errors.swift`. The first paragraph of the tag's message
+becomes the release title; each later paragraph becomes one line of the notes,
+which end with install steps. A tag that already has a release, even a draft
+left by a failed run, is refused: delete that release and run the workflow
+again by hand for the tag.
 
 ## Display Toggler (menu bar app)
 

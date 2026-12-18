@@ -7,10 +7,16 @@ cd "$(dirname "$0")"
 ./build.sh
 version=$(build/dispctl --version)
 version=${version#dispctl }
+# Three dot-separated runs of digits, such as 0.4.3.
 case "$version" in
-    [0-9]*.[0-9]*.[0-9]*) ;;
-    *) echo "package.sh: unexpected version '$version'" >&2; exit 1 ;;
+    *[!0-9.]* | .* | *. | *..* | *.*.*.*) version_ok=false ;;
+    *.*.*) version_ok=true ;;
+    *) version_ok=false ;;
 esac
+if [ "$version_ok" = false ]; then
+    echo "package.sh: unexpected version '$version'" >&2
+    exit 1
+fi
 
 root=build/pkgroot
 rm -rf "$root"

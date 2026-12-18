@@ -38,15 +38,11 @@ jobs:
         with:
           ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
-      - name: Check the tag is annotated and still points here
+      - name: Check the tag is annotated
         run: |
           git fetch --force --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
           if [ "$(git cat-file -t "refs/tags/$TAG")" != tag ]; then
             echo "::error::$TAG is a lightweight tag; release tags need a message (git tag -a)"
-            exit 1
-          fi
-          if [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$(git rev-parse HEAD)" ]; then
-            echo "::error::$TAG moved while this job ran"
             exit 1
           fi
       - run: .github/use-newest-xcode.sh 27
@@ -74,10 +70,18 @@ jobs:
             echo "::error::$TAG already has a release, perhaps a draft left by a failed run. Delete it (gh release delete $TAG) and run this workflow again."
             exit 1
           fi
+          # Fetch the tag again, so the title, the notes and the release all
+          # belong to the commit this job built.
+          git fetch --force --depth=1 origin "+refs/tags/$TAG:refs/tags/$TAG"
+          if [ "$(git rev-parse "refs/tags/$TAG^{commit}")" != "$(git rev-parse HEAD)" ]; then
+            echo "::error::$TAG now points at another commit than the one this job built"
+            exit 1
+          fi
           name="DisplayToggler-$VERSION.pkg"
           (cd build && shasum -a 256 "$name" > "$name.sha256")
 
-          # The tag's first line is the title; its paragraphs, unwrapped, are the notes.
+          # The tag message's first paragraph is the title. Each later paragraph
+          # becomes one line of the notes.
           title=$(git for-each-ref --format='%(contents:subject)' "refs/tags/$TAG")
           {
             git for-each-ref --format='%(contents:body)' "refs/tags/$TAG" |
@@ -85,8 +89,8 @@ jobs:
             echo "## Install"
             echo
             echo "For Macs with Apple silicon and macOS 14 or later. Open \`$name\`; it installs Display Toggler in /Applications and \`dispctl\` in /usr/local/bin." \
-              "The package is unsigned and not notarized, so macOS blocks it the first time: in System Settings › Privacy & Security, click Open Anyway and confirm." \
-              "See the README's Install section for checking the download, updating and removing it."
+              "The package is unsigned and not notarized, so macOS blocks it the first time: in System Settings › Privacy & Security, click Open Anyway and confirm, then open the package again if Installer has not started." \
+              "The [README](https://github.com/$GH_REPO#install) says how to check the download, update and remove it."
           } > build/notes.md
 
           # With files attached, gh creates a draft, uploads them, then publishes.

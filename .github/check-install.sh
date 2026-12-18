@@ -34,7 +34,15 @@ codesign -v /Applications/DisplayToggler.app || fail "/Applications/DisplayToggl
 installed=$(plutil -extract CFBundleShortVersionString raw /Applications/DisplayToggler.app/Contents/Info.plist)
 [ "$installed" = "$version" ] || fail "/Applications/DisplayToggler.app is $installed, not $version"
 pkgutil --pkg-info local.dispctl.pkg
-leftovers=$(find /Applications/DisplayToggler.app /usr/local/bin -name '._*' 2>/dev/null)
+echo "AppleDouble entries in the payload: $(pkgutil --payload-files "$pkg" | grep -cE '(^|/)\._' || true)"
+# An AppleDouble file beside anything the package installed, or one it lists.
+leftovers=$(pkgutil --files local.dispctl.pkg | while read -r f; do
+    case "$f" in
+        ._* | */._*) sidecar="/$f" ;;
+        *) sidecar="$(dirname "/$f")/._$(basename "$f")" ;;
+    esac
+    if [ -e "$sidecar" ]; then echo "$sidecar"; fi
+done)
 [ -z "$leftovers" ] || fail "AppleDouble files were installed: $leftovers"
 xattr -lr /Applications/DisplayToggler.app /usr/local/bin/dispctl
 exit $status
