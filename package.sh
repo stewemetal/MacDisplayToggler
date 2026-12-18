@@ -1,10 +1,16 @@
 #!/bin/sh
 # Builds build/DisplayToggler-<version>.pkg, which installs Display Toggler in
-# /Applications and dispctl in /usr/local/bin, both signed ad hoc by build.sh.
+# /Applications and dispctl in /usr/local/bin. The package itself is unsigned;
+# build.sh signs the app ad hoc, and the linker signs dispctl ad hoc.
 set -eu
 cd "$(dirname "$0")"
 ./build.sh
-version=$(build/dispctl --version | awk '{print $2}')
+version=$(build/dispctl --version)
+version=${version#dispctl }
+case "$version" in
+    [0-9]*.[0-9]*.[0-9]*) ;;
+    *) echo "package.sh: unexpected version '$version'" >&2; exit 1 ;;
+esac
 
 root=build/pkgroot
 rm -rf "$root"
@@ -12,10 +18,13 @@ mkdir -p "$root/Applications" "$root/usr/local/bin"
 ditto build/DisplayToggler.app "$root/Applications/DisplayToggler.app"
 cp build/dispctl "$root/usr/local/bin/dispctl"
 
-# Installer would otherwise put the app over any other copy with the same
-# bundle ID it finds, such as one in a build folder.
+# Install the app only at /Applications, which pkgbuild on macOS 27 does by
+# default; older ones let Installer put it over another copy with the same
+# bundle ID, such as one in a build folder. Replace a newer app too, so an
+# older package does not leave a newer app beside an older dispctl.
 pkgbuild --analyze --root "$root" build/components.plist
 plutil -replace 0.BundleIsRelocatable -bool NO build/components.plist
+plutil -replace 0.BundleIsVersionChecked -bool NO build/components.plist
 
 pkg="build/DisplayToggler-$version.pkg"
 pkgbuild --root "$root" --component-plist build/components.plist \
