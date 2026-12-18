@@ -41,11 +41,38 @@ In 0.4.2 the app follows `state.json` when it is written in place: on
 and writing the old contents back removed it. The fix for identical monitors
 in `on` has not run live, as only one external monitor was at hand.
 
+## Install
+
+Each [release](https://github.com/stewemetal/MacDisplayToggler/releases) from
+0.4.3 on has a package, `DisplayToggler-<version>.pkg`, for Macs with Apple
+silicon and macOS 14 or later (the app has only run on macOS 27). It installs
+Display Toggler in `/Applications` and `dispctl` in `/usr/local/bin`. The
+package is unsigned and not notarized, and the app and `dispctl` in it are
+signed ad hoc, so macOS blocks the package the first time you open it: in
+System Settings › Privacy & Security, click Open Anyway and confirm, then open
+the package again if Installer has not started. To check
+the download, run `shasum -a 256 -c DisplayToggler-<version>.pkg.sha256` in
+the folder that holds both files.
+
+To update, quit Display Toggler, which turns back on the displays it turned
+off (it asks first if one fails), then install the new package and open the
+app. To remove it, quit Display Toggler, turn back on any display `dispctl`
+turned off, and run:
+
+```sh
+sudo rm -rf /Applications/DisplayToggler.app /usr/local/bin/dispctl
+sudo pkgutil --forget local.dispctl.pkg
+```
+
+Saved records and settings in `~/Library/Application Support/dispctl` stay;
+delete that folder too to remove them.
+
 ## Build and test
 
 ```sh
 ./build.sh          # writes build/dispctl and build/DisplayToggler.app
 ./test.sh           # runs the unit tests
+./package.sh        # runs build.sh, then writes build/DisplayToggler-<version>.pkg
 ```
 
 The repo is a Swift package; `build.sh` and `test.sh` wrap `swift build` and
@@ -60,6 +87,18 @@ needs:
 `build.sh` signs the app ad hoc, which is enough to run it on this Mac. To
 install, copy `build/DisplayToggler.app` to `/Applications` and `build/dispctl`
 to a directory on your `PATH`, such as `~/.local/bin`, both from the same build.
+
+GitHub Actions runs `test.sh` and `package.sh` on every pull request
+(`.github/workflows/test.yml`), on macOS 27 with the newest stable Xcode 27 on
+the runner, then installs the package there and checks that it changed no
+folder's mode or owner. Pushing an annotated tag (`git tag -a v0.4.4`) runs
+`.github/workflows/release.yml`, which does the same and publishes a release
+with the package. The tag must match the version in
+`Sources/DispCtlCore/Errors.swift`. The first paragraph of the tag's message
+becomes the release title; each later paragraph becomes one line of the notes,
+which end with install steps. A tag that already has a release, even a draft
+left by a failed run, is refused: delete that release and run the workflow
+again by hand for the tag.
 
 ## Display Toggler (menu bar app)
 

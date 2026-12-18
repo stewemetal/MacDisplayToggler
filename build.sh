@@ -11,7 +11,8 @@ swift build -c release --product dispctl
 swift build -c release --product DisplayToggler
 bin=$(swift build -c release --show-bin-path)
 cp "$bin/dispctl" build/dispctl
-version=$("$bin/dispctl" --version | awk '{print $2}')
+version=$("$bin/dispctl" --version)
+version=${version#dispctl }
 
 app=build/DisplayToggler.app
 rm -rf "$app"

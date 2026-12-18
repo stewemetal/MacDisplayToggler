@@ -1,0 +1,29 @@
+name: Test
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # macOS 27 on Apple silicon.
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/use-newest-xcode.sh 27
+      - run: swift --version
+      - name: Run the tests
+        run: ./test.sh
+      - name: Build the installer
+        run: ./package.sh
+      - name: Install it on the runner and check it
+        run: .github/check-install.sh
